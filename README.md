@@ -32,7 +32,7 @@ and due-date filters above them. `Today` at the top cuts across every project an
 
 <table>
 <tr>
-<td width="42%" valign="top">
+<td width="34%" valign="top">
 
 **Quick capture** — `Ctrl/Cmd+K` from anywhere, or just `n`. Only the title and the
 destination are required, so in a hurry you type and press Enter. *Where* is a combobox you
@@ -41,13 +41,22 @@ type into, not a menu you scroll.
 <img src="docs/screenshots/quick-add.png" width="100%" alt="The quick add modal">
 
 </td>
-<td width="58%" valign="top">
+<td width="33%" valign="top">
 
-**Analytics** — created against completed over a rolling window, all-time progress, weekly
-velocity, current and best streak, lead time, tracked time, and a six-month completion
-heatmap. A project selector at the top narrows the whole panel at once.
+**Quick notes** — anything that isn't a task and shouldn't become one. Text, or a sketch
+drawn straight into the panel when a shape says it faster than a sentence. Pin the ones that
+should stay on top.
 
-<img src="docs/screenshots/analytics.png" width="60%" alt="The analytics panel">
+<img src="docs/screenshots/notes.png" width="100%" alt="The quick notes panel">
+
+</td>
+<td width="33%" valign="top">
+
+**Analytics** — created against completed, all-time progress, weekly velocity, streaks, lead
+time, tracked time and a six-month heatmap. The project selector at the top narrows the whole
+panel at once.
+
+<img src="docs/screenshots/analytics.png" width="72%" alt="The analytics panel">
 
 </td>
 </tr>
