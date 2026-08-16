@@ -126,6 +126,39 @@ Prefixes in use: `fix:`, `feat:`, `style:`, `a11y:`, `refactor:`, `docs:`.
 On tasks from the exported file, commit on your own, one per task (see above). Outside that
 flow, commit only when asked. **Do not push unless asked.**
 
+## Publishing to the public repository
+
+There is a second, **public** repository — [`sanliuk/task-organizer`](https://github.com/sanliuk/task-organizer)
+— and it is a **snapshot of this one**, not a fork. It carries no history of its own: it holds
+whatever `git archive` last exported from here.
+
+**Never edit anything in the public repository directly**, and never add a file only there.
+The two trees are identical by construction, and that is the whole reason releasing is
+mechanical instead of a merge. A change made only on the public side is silently reverted by
+the next release.
+
+So: everything — code, README, screenshots — is committed **here** first. Then:
+
+```bash
+cd E:/GH/TaskManager
+git archive HEAD | tar -x -C ../task-organizer-public
+cd ../task-organizer-public
+git add -A
+git status --short          # ⚠️ read this: only the files you meant to change
+git commit -m "..."
+git push
+```
+
+`git archive` exports the tracked tree of HEAD only — no `.git`, no ignored files. That is why
+it is used instead of copying the folder: `.env`, `taskmanager-*.md` and
+`.claude/settings.local.json` cannot reach the public repository even by accident. The
+`.gitignore` entries for those are a safety mechanism, not tidiness — do not remove them.
+
+**Before publishing an image or a file the author dropped in, look at it.** The screenshots
+show real tasks, real project names and real notes. One of them had to be redone because it
+contained a note about where to look for funding. Publishing is not reversible: assume
+anything pushed is indexed.
+
 ## Language
 
 Talk to the author in **Italian**. Code, variable names, code comments and UI text stay in
