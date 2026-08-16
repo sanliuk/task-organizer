@@ -9,6 +9,9 @@ domain, there is no service in the middle, and your data never leaves your accou
 up takes one SQL script and four environment values — see
 [Setup from scratch](#-setup-from-scratch).
 
+☕ **Found it useful?** It is free and always will be — if it saved you some time, you can
+[buy me a coffee on Ko-fi](https://ko-fi.com/sanliuk).
+
 > ⚠️ **After a `git pull`:** if the schema changed, re-run `supabase/schema.sql` in the
 > Supabase dashboard (SQL Editor). It is idempotent, so running it again on an existing
 > database is safe. If the app shows a data-loading error, an out-of-date schema is the first

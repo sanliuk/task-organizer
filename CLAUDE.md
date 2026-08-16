@@ -137,7 +137,13 @@ The two trees are identical by construction, and that is the whole reason releas
 mechanical instead of a merge. A change made only on the public side is silently reverted by
 the next release.
 
-So: everything — code, README, screenshots — is committed **here** first. Then:
+**Publish only when asked.** Same rule as pushing: normal work stops at a commit in this
+repository. A release happens when the author says so ("publish", "align the public one", or
+similar) — never as a side effect of finishing a task. A commit here can still be rewritten;
+a commit over there is indexed and forkable, so the decision to release is the author's, taken
+deliberately.
+
+So: everything — code, README, screenshots — is committed **here** first. Then, when asked:
 
 ```bash
 cd E:/GH/TaskManager
