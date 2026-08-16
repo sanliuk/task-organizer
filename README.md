@@ -2,6 +2,8 @@
 
 ![Task Organizer in use](docs/screenshots/demo.gif)
 
+[![Docker build](https://github.com/sanliuk/task-organizer/actions/workflows/docker.yml/badge.svg)](https://github.com/sanliuk/task-organizer/actions/workflows/docker.yml)
+
 A web app for managing tasks organised as **Projects → Macro Themes → Tasks → Comments**, built with React, TypeScript, Vite and Supabase. It includes a cross-project **"Today" view**, due dates, recurring tasks, checklists, a work timer, quick notes, hand-drawn sketches, a mini appointment calendar and an analytics dashboard (heatmap, streak, velocity, completion rate, tracked time).
 
 It is **single-user, and you host it**: the app runs on your own domain and the data lives in
@@ -192,6 +194,8 @@ TaskManager/
 ├── .dockerignore              # keeps .env and node_modules out of the build context
 ├── docker/
 │   └── nginx.conf             # SPA fallback to index.html + cache headers
+├── .github/workflows/
+│   └── docker.yml             # CI: builds the image, starts it, checks it serves
 ├── supabase/
 │   └── schema.sql             # ⭐ the whole database: tables, indexes, RLS. Run by hand.
 └── src/
