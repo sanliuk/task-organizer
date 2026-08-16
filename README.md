@@ -32,31 +32,42 @@ and due-date filters above them. `Today` at the top cuts across every project an
 
 <table>
 <tr>
-<td width="34%" valign="top">
+<td width="50%" valign="top">
 
 **Quick capture** — `Ctrl/Cmd+K` from anywhere, or just `n`. Only the title and the
 destination are required, so in a hurry you type and press Enter. *Where* is a combobox you
 type into, not a menu you scroll.
 
-<img src="docs/screenshots/quick-add.png" width="100%" alt="The quick add modal">
+<img src="docs/screenshots/quick-add.png" width="72%" alt="The quick add modal">
 
 </td>
-<td width="33%" valign="top">
-
-**Quick notes** — anything that isn't a task and shouldn't become one. Text, or a sketch
-drawn straight into the panel when a shape says it faster than a sentence. Pin the ones that
-should stay on top.
-
-<img src="docs/screenshots/notes.png" width="100%" alt="The quick notes panel">
-
-</td>
-<td width="33%" valign="top">
+<td width="50%" valign="top">
 
 **Analytics** — created against completed, all-time progress, weekly velocity, streaks, lead
 time, tracked time and a six-month heatmap. The project selector at the top narrows the whole
 panel at once.
 
-<img src="docs/screenshots/analytics.png" width="72%" alt="The analytics panel">
+<img src="docs/screenshots/analytics.png" width="42%" alt="The analytics panel">
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**Quick notes** — anything that isn't a task and shouldn't become one. Text, or a sketch
+drawn straight into the panel when a shape says it faster than a sentence. Pin the ones that
+should stay on top.
+
+<img src="docs/screenshots/notes.png" width="90%" alt="The quick notes panel">
+
+</td>
+<td valign="top">
+
+**Appointments** — a date has things that happen *at* a time rather than things to get done,
+and they do not belong in a task list. They surface at the top of the Today view on the day
+itself.
+
+<img src="docs/screenshots/calendar.png" width="90%" alt="The appointments calendar">
 
 </td>
 </tr>
