@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.env
+.DS_Store
+
+# Local Claude Code state: machine-specific paths, not shared.
+.claude/settings.local.json
+
+# Task exports produced from the app. They hold real personal notes and are
+# meant to be consumed and deleted, never committed.
+taskmanager-*.md

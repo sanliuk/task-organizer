@@ -1,0 +1,3226 @@
+/* ============================================================
+   TASK ORGANIZER — aligned with the sanliuk.com styling
+   Same tokens and same principle as app/styles/restyle.css:
+   flat solid surfaces, teal / coral / sand palette,
+   hairlines instead of shadows and glows, Exo 2 throughout.
+
+   DECORATIVE -> flattened (gradients, glow, glass/blur, Orbitron).
+   FUNCTIONAL -> kept (modal scrims, shadows on layers that really
+   do float, panel entrance animations).
+
+   The theme follows `body.dark-mode`, as on the site.
+   ============================================================ */
+
+/* ---------------- Token globali ---------------- */
+:root {
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Dark (the site's default) */
+body.dark-mode {
+  --bg: #030301;
+  --bg-elev: #0b0b09;
+  --surface: #131311;
+  --surface-2: #1b1b18;
+  --border: #2a2a25;
+  --border-strong: #3a3a33;
+  --text: #FFFFF3;
+  --text-muted: #a3a293;
+  --text-faint: #6f6e63;
+  --accent: #00D9C0;
+  --accent-press: #00b8a3;
+  --accent-text: #00D9C0;
+  --accent-soft: rgba(0, 217, 192, 0.14);
+  --accent-2: #ff4365;
+  --accent-2-press: #e63a58;
+  --accent-2-text: #ff4365;
+  --accent-2-soft: rgba(255, 67, 101, 0.14);
+  --sand: #B7AD99;
+  --sand-text: #B7AD99;
+  --sand-soft: rgba(183, 173, 153, 0.14);
+  --on-accent: #022b26;
+  --on-accent-2: #FFFFF3;
+  --on-sand: #232323;
+  --focus: #00D9C0;
+
+  --bg-input: #0b0b09;
+  --shadow: rgba(0, 0, 0, 0.7);
+  --scrim: rgba(0, 0, 0, 0.72);
+}
+
+/* Light */
+body:not(.dark-mode) {
+  --bg: #FFFFF3;
+  --bg-elev: #F6F2E7;
+  --surface: #FFFFFF;
+  --surface-2: #F2EEE2;
+  --border: #E4DECF;
+  --border-strong: #D3CBB6;
+  --text: #232323;
+  --text-muted: #6b675c;
+  --text-faint: #9a9484;
+  --accent: #00D9C0;
+  --accent-press: #00b8a3;
+  --accent-text: #00897a;
+  --accent-soft: rgba(0, 137, 122, 0.12);
+  --accent-2: #ff4365;
+  --accent-2-press: #e63a58;
+  --accent-2-text: #c9304c;
+  --accent-2-soft: rgba(201, 48, 76, 0.10);
+  --sand: #B7AD99;
+  --sand-text: #7a6d52;
+  --sand-soft: rgba(122, 109, 82, 0.10);
+  --on-accent: #022b26;
+  --on-accent-2: #FFFFF3;
+  --on-sand: #232323;
+  --focus: #00897a;
+
+  --bg-input: #F2EEE2;
+  --shadow: rgba(35, 35, 35, 0.14);
+  --scrim: rgba(35, 35, 35, 0.45);
+}
+
+/* Application aliases: the task manager's historical names point at the site
+   tokens, so a change to the site palette reaches here on its own.
+   They live on `body` (not on `:root`) because the variables they refer to
+   are declared there: custom properties resolve on the element. */
+body {
+  --bg-card: var(--surface);
+  --bg-task: var(--surface-2);
+  --bg-modal: var(--surface);
+  --text-secondary: var(--text-muted);
+  --text-date: var(--text-faint);
+
+  --primary: var(--accent);
+  --primary-press: var(--accent-press);
+  --primary-text: var(--accent-text);
+  --on-primary: var(--on-accent);
+
+  --danger: var(--accent-2);
+  --danger-press: var(--accent-2-press);
+  --danger-text: var(--accent-2-text);
+  --on-danger: var(--on-accent-2);
+
+  --warning: var(--sand);
+  --warning-text: var(--sand-text);
+  --on-warning: var(--on-sand);
+
+  --sidebar-bg: var(--bg-elev);
+  --sidebar-bg-selected: var(--surface-2);
+  --sidebar-text: var(--text-muted);
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'Exo 2', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto',
+    'Helvetica Neue', sans-serif;
+  font-size: 16px;
+  background-color: var(--bg);
+  color: var(--text);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow: hidden;
+  width: 100%;
+  /* `dvh` is the height net of the address bar on mobile Safari/Chrome:
+     with `vh` the last row of tasks and the FABs end up underneath it. `vh`
+     stays as the fallback for browsers that don't know `dvh`. */
+  height: 100vh;
+  height: 100dvh;
+  position: relative;
+}
+
+/* No text shadows, as on the site */
+h1, h2, h3, h4, h5, h6,
+p, span, strong, em, a, li, div, blockquote, label {
+  text-shadow: none;
+}
+
+#root {
+  height: 100vh;
+  height: 100dvh;
+  width: 100%;
+  overflow: hidden;
+  position: relative;
+}
+
+.App {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+/* Loading spinner */
+.loading-spinner {
+  display: inline-block;
+  width: 32px;
+  height: 32px;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  border-top-color: var(--accent);
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+.loading-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 48px;
+  color: var(--text-secondary);
+}
+
+.container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 32px;
+  background: none;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* ============================================================
+   HEADER
+   It used to be glass + gradient + glow. Now a solid background
+   and a hairline, like `.sticky` on the site.
+   ============================================================ */
+.header {
+  background: var(--bg-elev);
+  color: var(--text);
+  padding: 24px 0 20px 0;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--border);
+  position: relative;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.task-counter {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  padding: 3px 11px;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+}
+
+.header h1 {
+  text-align: center;
+  font-size: 1.8rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  position: relative;
+}
+
+/* ============================================================
+   RICERCA
+   ============================================================ */
+.search-bar {
+  background: var(--surface);
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  margin-bottom: 16px;
+  transition: border-color 0.18s var(--ease);
+}
+.search-bar:focus-within {
+  border-color: var(--accent);
+}
+
+.search-input {
+  width: 100%;
+  padding: 10px 16px;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-family: inherit;
+  font-size: 14px;
+  background: var(--bg-input);
+  color: var(--text);
+  transition: background 0.18s var(--ease);
+}
+.search-input::placeholder {
+  color: var(--text-faint);
+  opacity: 1;
+}
+
+.search-input:focus {
+  outline: none;
+}
+
+/* ============================================================
+   MACROTEMI
+   ============================================================ */
+.macrotemi-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: flex-start;
+}
+
+.macrotema-card {
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 320px;
+  height: auto;
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  border: 1px solid var(--border);
+  transition: border-color 0.18s var(--ease);
+  width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+  position: relative;
+}
+
+.macrotema-card:hover {
+  border-color: var(--border-strong);
+}
+
+.macrotema-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.macrotema-title {
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--accent-text);
+  word-break: break-word;
+  overflow-wrap: break-word;
+  white-space: pre-line;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.macrotema-actions {
+  display: flex;
+  gap: 6px;
+}
+
+/* ============================================================
+   TASK
+   The left border is no longer decoration: it carries the state.
+   Neutral by default, teal while the timer runs, coral once overdue.
+   ============================================================ */
+.task-list {
+  margin-top: 16px;
+}
+
+.task-item {
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  padding: 16px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border-strong);
+  transition: border-color 0.18s var(--ease), background 0.18s var(--ease);
+  position: relative;
+}
+
+.task-item:hover {
+  border-color: var(--border-strong);
+  border-left-color: var(--accent);
+}
+
+/* A focused task (or comment) is "selected": from there Del opens the delete
+   confirmation. It has to show even when focus arrives from a click, hence
+   `:focus` and not `:focus-visible` — otherwise Del gets pressed blind. */
+.task-item:focus,
+.comment:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.task-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 8px;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.task-title {
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 0;
+  word-break: break-word;
+  overflow-wrap: break-word;
+  white-space: pre-line;
+  font-size: 1rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.task-actions {
+  display: flex;
+  gap: 4px;
+}
+
+/* Priority: the three site colours, one per level — coral for high, teal for
+   medium, sand for low. Low used to be grey, and in dark mode grey and sand
+   were too close to tell two priorities apart at a glance. */
+.priority-badge {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.priority-badge-high   { color: var(--danger-text); border-color: var(--danger); }
+.priority-badge-medium { color: var(--accent-text); border-color: var(--accent); }
+.priority-badge-low    { color: var(--sand-text); border-color: var(--sand); }
+
+/* Priority selector (forms) */
+.priority-selector {
+  display: flex;
+  gap: 8px;
+}
+.priority-btn {
+  flex: 1;
+  padding: 7px 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: transparent;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--text-secondary);
+  transition: background 0.18s var(--ease), border-color 0.18s var(--ease), color 0.18s var(--ease);
+}
+.priority-btn-high.active,   .priority-btn-high:hover   { color: var(--danger-text); border-color: var(--danger); background: var(--accent-2-soft); }
+.priority-btn-medium.active, .priority-btn-medium:hover { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
+.priority-btn-low.active,    .priority-btn-low:hover    { color: var(--sand-text); border-color: var(--sand); background: var(--sand-soft); }
+
+.task-description {
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+  margin-bottom: 10px;
+  word-break: break-word;
+  overflow-wrap: break-word;
+  white-space: pre-line;
+  line-height: 1.6;
+  max-width: 100%;
+}
+
+.task-date {
+  font-size: 0.85rem;
+  color: var(--text-faint);
+  margin-bottom: 8px;
+}
+
+.task-comments {
+  margin-top: 10px;
+}
+
+.comments-section {
+  margin-top: 16px;
+  padding: 16px;
+  background: var(--surface);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+}
+
+.comment {
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  border-left: 2px solid var(--border-strong);
+}
+
+.comment p {
+  margin-bottom: 4px;
+  color: var(--text);
+  word-break: break-word;
+  overflow-wrap: break-word;
+  white-space: pre-line;
+  max-width: 100%;
+}
+
+.comment small {
+  color: var(--text-faint);
+  font-size: 0.75rem;
+}
+
+.add-comment {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.add-task-form {
+  background: var(--surface);
+  color: var(--text);
+  padding: 16px;
+  border-radius: var(--radius-sm);
+  margin-bottom: 15px;
+  border: 1px solid var(--border);
+}
+
+/* ============================================================
+   BUTTONS
+   Same model as `.btn-cta` on the site: ghost base with a hairline,
+   `.btn-primary` filled with the accent, no glow, no lift on hover
+   — only 1px down on press.
+   ============================================================ */
+.btn {
+  padding: 12px 22px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1;
+  transition: background 0.18s var(--ease), border-color 0.18s var(--ease),
+    color 0.18s var(--ease), transform 0.12s var(--ease);
+  outline: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: transparent;
+  color: var(--text);
+  position: relative;
+}
+.btn:active { transform: translateY(1px); }
+
+.btn-primary,
+.btn-move {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.btn-primary:hover, .btn-primary:focus,
+.btn-move:hover, .btn-move:focus {
+  background: var(--accent-press);
+  border-color: var(--accent-press);
+  color: var(--on-accent);
+}
+
+.btn-secondary {
+  background: transparent;
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.btn-secondary:hover, .btn-secondary:focus {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.btn-danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--on-danger);
+}
+.btn-danger:hover, .btn-danger:focus {
+  background: var(--danger-press);
+  border-color: var(--danger-press);
+  color: var(--on-danger);
+}
+
+/* "Parked": sand, the third colour of the palette. It is neither a
+   confirmation nor a deletion — it is a wait, and it gets a colour of its own. */
+.btn-parked {
+  background: transparent;
+  border-color: var(--sand);
+  color: var(--sand-text);
+}
+.btn-parked:hover, .btn-parked:focus {
+  background: var(--sand);
+  border-color: var(--sand);
+  color: var(--on-sand);
+}
+
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.btn-sm {
+  padding: 6px 12px;
+  font-size: 0.85rem;
+  border-radius: var(--radius-sm);
+}
+
+/* Icons in the list stay quiet: the colour lives in the glyph and only reaches
+   the surface on hover. Six filled buttons per row would shout louder than the
+   tasks themselves. "Done" is the exception: it is the row's action. */
+.btn-sm.btn-primary,
+.btn-sm.btn-move,
+.btn-sm.btn-danger {
+  background: transparent;
+  border-color: var(--border);
+}
+.btn-sm.btn-primary,
+.btn-sm.btn-move { color: var(--accent-text); }
+.btn-sm.btn-danger { color: var(--danger-text); }
+
+.btn-sm.btn-primary:hover, .btn-sm.btn-primary:focus,
+.btn-sm.btn-move:hover, .btn-sm.btn-move:focus {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.btn-sm.btn-danger:hover, .btn-sm.btn-danger:focus {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--on-danger);
+}
+
+/* ============================================================
+   MODALS
+   The scrim stays (legibility), the blur does not.
+   ============================================================ */
+.modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--scrim);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 1000;
+}
+
+.modal-content {
+  background: var(--surface);
+  color: var(--text);
+  padding: 32px;
+  border-radius: var(--radius-lg);
+  width: 90%;
+  max-width: 500px;
+  max-height: 90vh;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  box-shadow: 0 12px 40px var(--shadow);
+  box-sizing: border-box;
+  margin: 20px;
+  position: relative;
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.modal-title {
+  font-size: 1.3rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.close-btn {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+  color: var(--text-secondary);
+  padding: 0;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.18s var(--ease), border-color 0.18s var(--ease);
+}
+
+.close-btn:hover {
+  color: var(--danger-text);
+  border-color: var(--danger);
+}
+
+/* ============================================================
+   FORM
+   ============================================================ */
+.form-group {
+  margin-bottom: 24px;
+}
+
+.form-label {
+  display: block;
+  margin-bottom: 8px;
+  font-family: inherit;
+  font-weight: 600;
+  color: var(--text);
+  font-size: 0.9rem;
+}
+
+.form-input, .form-textarea {
+  width: 100%;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: inherit;
+  font-size: 0.95rem;
+  background: var(--bg-input);
+  color: var(--text);
+  transition: border-color 0.18s var(--ease);
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+.form-input:focus, .form-textarea:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.form-input::placeholder, .form-textarea::placeholder {
+  color: var(--text-faint);
+  opacity: 1;
+}
+
+.form-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 20px;
+  flex-wrap: wrap;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 60px 20px;
+  color: var(--text-secondary);
+}
+
+.empty-state h3 {
+  margin-bottom: 10px;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.add-macrotema-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(100% - 24px);
+  margin: 20px 12px 0 12px;
+  padding: 10px 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--accent-text);
+  border: 1px dashed var(--border-strong);
+  font-family: inherit;
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.18s var(--ease), border-color 0.18s var(--ease), color 0.18s var(--ease);
+  position: static;
+}
+.add-macrotema-btn:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+  border-style: solid;
+}
+@media (max-width: 900px) {
+  .add-macrotema-btn {
+    width: 90%;
+    margin: 18px auto 0 auto;
+    font-size: 1.2rem;
+    padding: 10px 0;
+  }
+}
+
+.form-textarea {
+  min-height: 110px;
+  resize: none;
+}
+
+/* ============================================================
+   VISIBLE FOCUS (accessibility, consistent with the site tokens)
+   ============================================================ */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+.sidebar-macrotema:focus-visible,
+.btn:focus-visible,
+.form-input:focus-visible,
+.form-textarea:focus-visible,
+.add-macrotema-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  z-index: 2;
+}
+
+.sidebar-macrotema:focus, .sidebar-macrotema.selected:focus {
+  outline: none;
+  background: var(--sidebar-bg-selected);
+}
+
+@media (max-width: 768px) {
+  .container {
+    padding: 12px;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .header h1 {
+    font-size: 1.8rem;
+  }
+
+  /* A single column: `grid-template-columns` did nothing here, the container
+     is flex. With two ~340px cards the six icons of each task were already
+     cramped. */
+  .macrotemi-grid {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    width: 100%;
+    gap: 16px;
+  }
+  .macrotemi-grid > .macrotema-card {
+    flex: 0 0 auto;
+  }
+
+  .task-header {
+    flex-direction: column;
+    gap: 8px;
+    align-items: flex-start;
+  }
+
+  .task-actions {
+    align-self: flex-end;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .macrotema-title {
+    font-size: 1.1rem;
+    padding-right: 4px;
+    word-break: break-word;
+    overflow-wrap: break-word;
+  }
+
+  .task-title {
+    font-size: 1rem;
+    padding-right: 4px;
+    word-break: break-word;
+    overflow-wrap: break-word;
+  }
+
+  .comment p {
+    font-size: 0.95rem;
+    word-break: break-word;
+    overflow-wrap: break-word;
+  }
+
+  .macrotema-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .macrotema-actions {
+    flex-wrap: wrap;
+  }
+}
+
+/* ============================================================
+   LAYOUT A DUE COLONNE
+   ============================================================ */
+.main-layout {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.sidebar {
+  width: 280px;
+  background: var(--bg-elev);
+  padding: 24px 0 24px 0;
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 220px;
+  max-width: 320px;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  position: relative;
+}
+/* Custom scrollbar for sidebar */
+.sidebar::-webkit-scrollbar {
+  width: 6px;
+}
+.sidebar::-webkit-scrollbar-track {
+  background: var(--bg-elev);
+}
+.sidebar::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 3px;
+}
+.sidebar::-webkit-scrollbar-thumb:hover {
+  background: var(--accent);
+}
+.sidebar .search-bar {
+  margin: 0 12px 8px 12px;
+  padding: 8px;
+  width: calc(100% - 24px);
+  box-sizing: border-box;
+}
+
+.priority-filter {
+  display: flex;
+  gap: 6px;
+  margin: 0 12px 14px 12px;
+  width: calc(100% - 24px);
+  box-sizing: border-box;
+}
+
+.priority-filter-btn {
+  flex: 1;
+  padding: 6px 0;
+  font-family: inherit;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background 0.18s var(--ease), border-color 0.18s var(--ease), color 0.18s var(--ease);
+}
+
+/* Teal belongs to Medium, as in the badge and in the form. "All" is not a
+   priority but the absence of a filter: it takes grey, otherwise the two active
+   buttons would be indistinguishable. */
+.priority-filter-btn-all.active,    .priority-filter-btn-all:hover    { color: var(--text); border-color: var(--border-strong); background: var(--surface-2); }
+.priority-filter-btn-high.active,   .priority-filter-btn-high:hover   { color: var(--danger-text); border-color: var(--danger); background: var(--accent-2-soft); }
+.priority-filter-btn-medium.active, .priority-filter-btn-medium:hover { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
+.priority-filter-btn-low.active,    .priority-filter-btn-low:hover    { color: var(--sand-text); border-color: var(--sand); background: var(--sand-soft); }
+
+.sidebar .search-input {
+  font-size: 13px;
+  padding: 8px 12px;
+}
+.sidebar-macrotema {
+  padding: 12px 20px;
+  cursor: pointer;
+  color: var(--sidebar-text);
+  border-left: 3px solid transparent;
+  transition: background 0.18s var(--ease), color 0.18s var(--ease), border-color 0.18s var(--ease);
+  word-break: break-word;
+  font-family: inherit;
+  font-size: 0.95em;
+  font-weight: 500;
+  line-height: 1.5;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  margin: 2px 8px 2px 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  position: relative;
+}
+.sidebar-macrotema.selected {
+  background: var(--sidebar-bg-selected);
+  border-left-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+.sidebar-macrotema:hover, .sidebar-macrotema:focus-visible {
+  background: var(--sidebar-bg-selected);
+  color: var(--text);
+}
+.tasks-section-and-notebox {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+  flex: 1;
+  min-height: 0;
+}
+
+.tasks-section {
+  flex: 1;
+  padding: 32px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  box-sizing: border-box;
+}
+@media (max-width: 900px) {
+  .main-layout {
+    flex-direction: column;
+    width: 100%;
+    overflow: hidden;
+  }
+  .sidebar {
+    position: fixed;
+    top: 0; left: 0; bottom: 0;
+    width: 80vw;
+    max-width: 340px;
+    z-index: 1003;
+    transform: translateX(-100%);
+    transition: transform 0.25s var(--ease);
+    box-shadow: 2px 0 24px var(--shadow);
+    background: var(--bg-elev);
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 24px 0 32px 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    box-sizing: border-box;
+  }
+  .sidebar.open {
+    transform: translateX(0);
+  }
+  .sidebar-macrotema {
+    padding: 16px 20px;
+    border-left: 4px solid transparent;
+    border-bottom: none;
+    min-width: 0;
+    text-align: left;
+    font-size: 1.1em;
+    line-height: 1.6;
+    word-break: break-word;
+    overflow-wrap: break-word;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    min-height: auto;
+    display: block;
+    align-items: flex-start;
+  }
+  .sidebar-macrotema.selected {
+    background: var(--sidebar-bg-selected);
+    border-left: 4px solid var(--accent);
+    color: var(--text);
+  }
+  .add-macrotema-btn {
+    position: static;
+    margin: 24px auto 0 auto;
+    display: block;
+    max-width: calc(100% - 32px);
+  }
+  .sidebar .search-bar {
+    margin: 0 16px 8px 16px;
+    background: var(--surface);
+    width: calc(100% - 32px);
+    box-sizing: border-box;
+  }
+  .priority-filter {
+    margin: 0 16px 16px 16px;
+    width: calc(100% - 32px);
+  }
+}
+@media (max-width: 600px) {
+  .tasks-section-and-notebox {
+    flex-direction: column;
+    width: 100%;
+  }
+  .tasks-section {
+    padding: 12px 8px;
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .sidebar {
+    padding: 24px 0 40px 0;
+  }
+  .sidebar-macrotema {
+    padding: 14px 16px;
+    font-size: 0.98em;
+    line-height: 1.6;
+    min-height: auto;
+  }
+  .macrotema-card {
+    padding: 18px 14px;
+    border-radius: var(--radius);
+  }
+  .task-item {
+    padding: 14px 12px;
+  }
+  .modal-content {
+    padding: 24px 18px;
+    width: calc(100% - 20px);
+    margin: 10px;
+    max-height: calc(100vh - 20px);
+    max-height: calc(100dvh - 20px);
+    border-radius: var(--radius);
+  }
+  .save-status {
+    top: 12px;
+    right: 12px;
+    left: 12px;
+    max-width: calc(100vw - 24px);
+    padding: 10px 16px;
+    font-size: 0.95rem;
+  }
+  .header {
+    padding: 10px 0;
+  }
+  .header-flex {
+    padding: 0 8px;
+    min-height: 42px;
+    gap: 4px;
+  }
+  .header-title {
+    font-size: 0.95rem;
+    padding: 2px 0;
+  }
+  .header-subtitle {
+    font-size: 0.6rem;
+    margin-top: 1px;
+  }
+  /* The total count is the least urgent thing in the bar and the only one that
+     breaks the row: five finger targets, the title and the counter do not fit
+     in 360px. The number stays readable in Analytics. */
+  .task-counter {
+    display: none;
+  }
+  /* `.quickadd-btn` was missing from this list and stayed the largest button
+     in the bar while the others shrank. */
+  .theme-toggle, .logout-btn, .export-btn, .quickadd-btn {
+    padding: 5px 6px;
+    font-size: 1rem;
+  }
+  .export-format-selector {
+    flex-direction: column;
+  }
+  .sidebar-toggle {
+    padding: 5px 7px;
+    font-size: 1.2rem;
+  }
+  .form-actions {
+    flex-direction: column;
+  }
+  .form-actions .btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .btn-sm {
+    padding: 6px 10px;
+    font-size: 0.85rem;
+  }
+  /* Finger targets. The six icons of a task fit on a 316px row (360px phone):
+     6×40 + divider + gaps = 289px. Below 340px the row wraps on its own,
+     `.task-actions` is already `flex-wrap: wrap`. */
+  .macrotema-actions .btn-sm {
+    min-width: 44px;
+    height: 44px;
+  }
+  .task-actions .btn-sm {
+    min-width: 40px;
+    height: 40px;
+  }
+}
+
+@media (max-width: 380px) {
+  .header-title {
+    font-size: 0.8rem;
+  }
+  /* "Task Organizer" at 0.16em tracking does not fit next to five buttons on a
+     320px screen, and truncated halfway it says nothing at all. */
+  .header-subtitle {
+    display: none;
+  }
+  .theme-toggle, .logout-btn, .export-btn, .quickadd-btn {
+    padding: 4px 5px;
+    font-size: 0.9rem;
+  }
+  .sidebar-toggle {
+    padding: 4px 6px;
+    font-size: 1.1rem;
+  }
+}
+
+.sidebar-toggle {
+  display: none;
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--text);
+  cursor: pointer;
+  transition: background 0.18s var(--ease), border-color 0.18s var(--ease), color 0.18s var(--ease);
+  flex-shrink: 0;
+}
+.sidebar-toggle:hover {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+@media (max-width: 900px) {
+  .sidebar-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .sidebar {
+    position: fixed;
+    top: 0; left: 0; bottom: 0;
+    width: 80vw;
+    max-width: 340px;
+    z-index: 1003;
+    transform: translateX(-100%);
+    transition: transform 0.25s var(--ease);
+    box-shadow: 2px 0 24px var(--shadow);
+  }
+  .sidebar.open {
+    transform: translateX(0);
+  }
+  .sidebar-backdrop {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: var(--scrim);
+    z-index: 1002;
+  }
+  .sidebar-close {
+    display: none;
+  }
+}
+
+.sidebar-close {
+  display: none;
+}
+@media (max-width: 900px) {
+  .sidebar-close {
+    display: block;
+  }
+}
+
+.header-flex {
+  display: flex;
+  align-items: center;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 24px;
+  min-height: 72px;
+  width: 100%;
+  box-sizing: border-box;
+  gap: 8px;
+}
+
+/* The title follows `.hero-title` from the site: weight 700, tight tracking,
+   no small caps and no gradient clipped to the text. */
+.header-title {
+  font-weight: 700;
+  text-align: center;
+  font-size: 1.6rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.1;
+  padding: 12px 0 4px 0;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  min-width: 0;
+  flex: 1 1 0;
+  overflow: hidden;
+}
+
+/* Eyebrow, like `.hero-eyebrow`: small, uppercase, widely spaced */
+.header-subtitle {
+  font-weight: 600;
+  font-size: 0.7rem;
+  margin-top: 6px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent-text);
+}
+
+.theme-toggle, .logout-btn, .export-btn {
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  font-size: 1.2rem;
+  line-height: 1;
+  color: var(--text);
+  cursor: pointer;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  transition: background 0.18s var(--ease), border-color 0.18s var(--ease), color 0.18s var(--ease);
+  outline: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.theme-toggle:hover, .logout-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.logout-btn:hover {
+  border-color: var(--danger);
+  color: var(--danger-text);
+}
+
+.export-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+/* Confirmation dialog: the user's own content sits in a box of its own, the
+   warning below it and in the colour of the tone (coral = destructive,
+   sand = reversible). */
+.confirm-body {
+  --tone: var(--danger);
+  --tone-text: var(--danger-text);
+  margin-bottom: 22px;
+}
+.confirm-body.warning {
+  --tone: var(--sand);
+  --tone-text: var(--sand-text);
+}
+.confirm-item {
+  padding: 11px 14px;
+  border-radius: var(--radius-sm);
+  border-left: 3px solid var(--tone);
+  background: var(--bg-input);
+  color: var(--text);
+  font-style: italic;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.confirm-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 12px 0 0;
+  color: var(--tone-text);
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1.45;
+}
+.confirm-warning::before {
+  content: '⚠';
+  font-size: 0.95rem;
+  line-height: 1.3;
+}
+
+.export-format-selector {
+  display: flex;
+  gap: 10px;
+}
+.export-format-btn {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text-secondary);
+  transition: background 0.18s var(--ease), border-color 0.18s var(--ease), color 0.18s var(--ease);
+}
+.export-format-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.export-format-btn.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.export-format-name {
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+.export-format-hint {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  line-height: 1.3;
+}
+.export-note {
+  margin: -8px 0 24px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+/* ============================================================
+   SAVE STATUS
+   Tre toni della palette: teal = fatto, coral = errore,
+   superficie piatta = informativo.
+   ============================================================ */
+.save-status {
+  position: fixed;
+  top: 18px;
+  right: 36px;
+  left: auto;
+  min-width: 180px;
+  max-width: calc(100vw - 72px);
+  background: var(--accent);
+  color: var(--on-accent);
+  padding: 12px 24px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font-size: 1rem;
+  font-weight: 600;
+  z-index: 2000;
+  box-shadow: 0 8px 24px var(--shadow);
+  transition: background 0.18s var(--ease), color 0.18s var(--ease);
+  text-align: center;
+  box-sizing: border-box;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+.save-status.error {
+  background: var(--danger);
+  color: var(--on-danger);
+}
+.save-status.info {
+  background: var(--surface);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+@media (max-width: 900px) {
+  .header {
+    padding: 12px 0;
+  }
+  .header-flex {
+    padding: 0 12px;
+    min-height: 48px;
+    gap: 6px;
+  }
+  .header-title {
+    font-size: 1.15rem;
+    padding: 4px 0;
+  }
+  .header-subtitle {
+    font-size: 0.65rem;
+    margin-top: 2px;
+  }
+  .theme-toggle, .logout-btn {
+    padding: 6px 8px;
+    font-size: 1.1rem;
+    margin-left: 0;
+  }
+  .sidebar-toggle {
+    padding: 6px 8px;
+    font-size: 1.3rem;
+  }
+  .macrotema-title {
+    font-size: 1.08rem;
+  }
+  .task-title {
+    font-size: 0.98rem;
+  }
+}
+
+/* ============================================================
+   NOTEBOX
+   ============================================================ */
+.notebox {
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  padding: 24px 16px 20px 16px;
+  min-width: 300px;
+  max-width: 360px;
+  margin-left: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  height: fit-content;
+  position: relative;
+}
+
+.notebox-title {
+  font-size: 1.1rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--accent-text);
+  margin-bottom: 16px;
+}
+
+.notebox-input-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.notebox-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.notebox-item {
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  position: relative;
+  transition: border-color 0.18s var(--ease);
+}
+.notebox-item:hover {
+  border-color: var(--border-strong);
+  border-left-color: var(--accent);
+}
+
+.notebox-item.pinned {
+  border-left-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.notebox-note-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.notebox-text {
+  flex: 1;
+  font-family: inherit;
+  color: var(--text);
+  font-size: 0.95rem;
+  word-break: break-word;
+  overflow-wrap: break-word;
+  white-space: pre-line;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.notebox-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.notebox-edit-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.notebox-empty {
+  color: var(--text-faint);
+  text-align: center;
+  font-size: 1rem;
+  padding: 18px 0;
+}
+
+@media (max-width: 1100px) {
+  .notebox {
+    min-width: 0;
+    max-width: 100%;
+    margin-left: 8px;
+    padding: 18px 6px 14px 6px;
+    width: calc(100% - 16px);
+    box-sizing: border-box;
+  }
+}
+
+/* ============================================================
+   FAB
+   These really do float above the content: here the shadow is
+   functional (separation from the background), not decorative.
+   ============================================================ */
+.notebox-fab {
+  position: fixed;
+  bottom: 36px;
+  right: 36px;
+  z-index: 1201;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--accent-text);
+  font-size: 1.6rem;
+  line-height: 1;
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 6px 20px var(--shadow);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.18s var(--ease), border-color 0.18s var(--ease),
+    color 0.18s var(--ease), transform 0.12s var(--ease);
+  overflow: hidden;
+}
+.notebox-fab:active { transform: translateY(1px); }
+.notebox-fab:hover, .notebox-fab:focus {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.calendar-fab {
+  right: 110px;
+  color: var(--sand-text);
+}
+.calendar-fab:hover, .calendar-fab:focus {
+  background: var(--sand);
+  border-color: var(--sand);
+  color: var(--on-sand);
+}
+@media (max-width: 900px) {
+  .notebox-fab {
+    bottom: 18px;
+    right: 18px;
+    width: 48px;
+    height: 48px;
+    font-size: 1.35rem;
+    border-radius: var(--radius);
+  }
+  .calendar-fab {
+    right: 78px;
+  }
+}
+@media (max-width: 600px) {
+  .notebox-fab {
+    bottom: 12px;
+    right: 12px;
+    width: 44px;
+    height: 44px;
+    font-size: 1.25rem;
+    border-radius: var(--radius-sm);
+  }
+  .calendar-fab {
+    right: 66px;
+  }
+}
+
+.notebox-overlay {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: var(--scrim);
+  z-index: 1200;
+  animation: fadeIn 0.18s;
+}
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.notebox-slidein {
+  position: fixed;
+  top: 0;
+  right: 0;
+  height: 100vh;
+  height: 100dvh;
+  width: 410px;
+  max-width: 98vw;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  box-shadow: -8px 0 32px var(--shadow);
+  z-index: 1202;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0 0 0 0;
+  animation: slideInRight 0.22s var(--ease);
+}
+@keyframes slideInRight {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+@media (max-width: 600px) {
+  .notebox-slidein {
+    width: 100vw;
+    min-width: 0;
+    max-width: 100vw;
+    border-radius: 0;
+    box-sizing: border-box;
+  }
+  .notebox-slidein .notebox {
+    padding: 16px 12px;
+    padding-top: 56px;
+    padding-bottom: 24px;
+  }
+  .notebox-close {
+    top: 12px;
+    right: 12px;
+    font-size: 1.8rem;
+  }
+}
+
+.notebox-close {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  background: none;
+  border: none;
+  font-size: 2.1rem;
+  line-height: 1;
+  color: var(--text-faint);
+  cursor: pointer;
+  z-index: 2;
+  transition: color 0.18s var(--ease);
+}
+.notebox-close:hover, .notebox-close:focus {
+  color: var(--danger-text);
+}
+
+.notebox-slidein .notebox {
+  margin: 0;
+  min-width: 0;
+  max-width: 100vw;
+  border: none;
+  border-radius: 0;
+  height: 100vh;
+  height: 100dvh;
+  padding-top: 64px;
+  padding-bottom: 32px;
+  overflow-y: auto;
+}
+/* Here the scroller is `.notebox` itself, a flex column with a defined height:
+   without this the note list compresses to fit inside instead of overflowing,
+   and nothing scrolls. This holds for both Notes and Calendar, which share
+   this container. */
+.notebox-slidein .notebox > * {
+  flex-shrink: 0;
+}
+
+/* ============================================================
+   DRAG & DROP
+   ============================================================ */
+.drag-handle {
+  opacity: 0;
+  cursor: grab;
+  font-size: 15px;
+  color: var(--text-faint);
+  padding-right: 8px;
+  flex-shrink: 0;
+  touch-action: none;
+  transition: opacity 0.18s var(--ease), color 0.18s var(--ease);
+  line-height: 1;
+}
+.sidebar-macrotema:hover .drag-handle {
+  opacity: 0.6;
+}
+.drag-handle:hover {
+  opacity: 1 !important;
+  color: var(--accent-text);
+}
+.drag-handle:active {
+  cursor: grabbing;
+}
+
+.sidebar-macrotema-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-macrotema.dragging {
+  opacity: 0.25;
+  border-left-color: transparent !important;
+  background: var(--sidebar-bg-selected);
+}
+
+.drag-ghost {
+  position: fixed;
+  pointer-events: none;
+  z-index: 9999;
+  padding: 10px 16px 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  box-shadow: 0 8px 28px var(--shadow);
+  transform: rotate(1.5deg);
+  opacity: 0.96;
+  max-width: 240px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+}
+
+/* ============================================================
+   DONE
+   The only filled action in the row: it is the gesture that counts.
+   ============================================================ */
+.btn-done {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.btn-done:hover, .btn-done:focus {
+  background: var(--accent-press);
+  border-color: var(--accent-press);
+  color: var(--on-accent);
+}
+
+/* ============================================================
+   ANALYTICS
+   ============================================================ */
+.analytics-fab {
+  right: 184px;
+  color: var(--danger-text);
+}
+.analytics-fab:hover, .analytics-fab:focus {
+  background: var(--accent-2);
+  border-color: var(--accent-2);
+  color: var(--on-accent-2);
+}
+@media (max-width: 900px) {
+  .analytics-fab {
+    right: 138px;
+  }
+}
+@media (max-width: 600px) {
+  .analytics-fab {
+    right: 120px;
+  }
+}
+
+.analytics-slidein {
+  overflow-y: auto;
+}
+
+.analytics-panel {
+  padding: 64px 20px 32px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 100%;
+  /* The panel is a flex item inside `.analytics-slidein`, which has a defined
+     height (100dvh). Without this it shrank to fit instead of overflowing, and
+     at that point there was nothing left to scroll: the cards squashed and the
+     heatmap at the bottom stayed cut off. On desktop it went unnoticed only
+     because the window is tall enough to hold everything. */
+  flex-shrink: 0;
+}
+/* And the cards inside the panel do not compress in turn. */
+.analytics-panel > * {
+  flex-shrink: 0;
+}
+
+/* ============================================================
+   COMBOBOX (destination picker, quick add)
+   ============================================================
+   The search input IS the field: a native <select> cannot contain one, and a
+   filter placed above the menu fought with it — clicking the filter closed the
+   dropdown. Here the list is our own element, so the two coexist. */
+.combobox {
+  position: relative;
+}
+.combobox-input {
+  width: 100%;
+}
+.combobox-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  /* In vh as well as px: on a short screen a 220px list would spill out of the
+     modal, which scrolls, and you would end up with two scrollbars and a
+     truncated list. */
+  max-height: min(220px, 40vh);
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 8px 24px var(--shadow);
+}
+.combobox-option {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: 0.9rem;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The highlighted row is the one Enter would pick: keyboard and mouse must
+   point at the same one, otherwise Enter surprises you. */
+.combobox-option.active {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.combobox-option.selected {
+  font-weight: 600;
+}
+.combobox-empty {
+  padding: 8px 10px;
+  font-size: 0.85rem;
+  color: var(--text-faint);
+}
+
+/* The move modal exists only for this choice, and it used to be as tall as its
+   three rows: the dropdown broke through the bottom, which scrolls, leaving two
+   scrollbars and a list cut in half — that reads as a defect, not as a long
+   list. Here the space is reserved so the dropdown opens inside the modal.
+   In `min()` because on a short screen a fixed height would be the problem
+   rather than the solution. */
+.move-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: min(340px, 55vh);
+}
+
+/* The project filter sits at the top because it applies to the whole panel:
+   next to a single chart it would look like it belonged to that chart alone. */
+.analytics-scope {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.analytics-scope-note {
+  margin: 0;
+  font-size: 0.72rem;
+  line-height: 1.4;
+  color: var(--text-faint);
+  cursor: help;
+}
+
+.analytics-tabs {
+  display: flex;
+  gap: 8px;
+}
+
+.analytics-tab {
+  flex: 1;
+  padding: 8px 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  transition: background 0.18s var(--ease), border-color 0.18s var(--ease), color 0.18s var(--ease);
+}
+.analytics-tab.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.analytics-tab:hover:not(.active) {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.analytics-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.analytics-nav-btn {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  cursor: pointer;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  transition: border-color 0.18s var(--ease), color 0.18s var(--ease);
+  flex-shrink: 0;
+}
+.analytics-nav-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.analytics-nav-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.analytics-period-label {
+  flex: 1;
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.analytics-stats {
+  display: flex;
+  gap: 10px;
+}
+
+.analytics-stat {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 6px;
+}
+
+.stat-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.stat-value {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Eyebrow, like `.hero-eyebrow` on the site */
+.stat-label {
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  font-family: inherit;
+}
+
+.analytics-chart-wrap {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 10px 10px 10px;
+}
+
+.analytics-chart {
+  display: block;
+}
+
+.analytics-empty {
+  text-align: center;
+  padding: 32px 0;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.analytics-legend {
+  display: flex;
+  gap: 16px;
+  justify-content: center;
+  margin-top: 8px;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  font-family: inherit;
+}
+
+.legend-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+
+.analytics-alltime {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.analytics-alltime-label {
+  font-size: 0.62rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: var(--text-secondary);
+}
+
+.analytics-alltime-row {
+  display: flex;
+  gap: 16px;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  flex-wrap: wrap;
+}
+
+.analytics-alltime-row b {
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Velocity */
+.analytics-velocity {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.velocity-row {
+  display: flex;
+  gap: 18px;
+  justify-content: center;
+}
+.velocity-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.velocity-number {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--accent-text);
+  font-variant-numeric: tabular-nums;
+}
+.velocity-label {
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+}
+.velocity-trend {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.velocity-trend.up { color: var(--accent-text); }
+.velocity-trend.down { color: var(--danger-text); }
+.velocity-bars {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  align-items: flex-end;
+  height: 50px;
+}
+.velocity-bar-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.velocity-bar {
+  width: 18px;
+  border-radius: 3px 3px 0 0;
+  background: var(--accent);
+  min-height: 4px;
+  transition: height 0.3s var(--ease);
+}
+.velocity-bar-label {
+  font-size: 0.6rem;
+  color: var(--text-secondary);
+}
+
+/* Insights (streak + avg time) */
+.analytics-insights {
+  display: flex;
+  gap: 10px;
+}
+.insight-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 6px;
+}
+.insight-icon {
+  font-size: 1.1rem;
+  line-height: 1;
+}
+.insight-value {
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: var(--accent-text);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.insight-label {
+  font-size: 0.6rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  font-family: inherit;
+}
+
+/* Heatmap: a teal ramp instead of the GitHub green, so the chart speaks the
+   site's language too. The two variants are per theme, not per a `data-theme`
+   that does not exist here. */
+.analytics-heatmap {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.analytics-heatmap > * { flex-shrink: 0; }
+
+/* Columns adapt to the width instead of measuring a fixed 10px.
+   At a fixed step 26 weeks come to 335px, and the panel scrollbar alone was
+   enough to eat the last column — that is, the current week, the very one you
+   look at. Now the grid always fits; `overflow-x` stays only as a net below
+   6px per column (absurd screens), and it lives here rather than on the card
+   because `overflow-x` with `overflow-y: visible` forces y to `auto` as well,
+   popping up a pointless vertical bar.
+   Months and grid share the same columns: the labels align on their own, with
+   no pixel arithmetic. */
+.heatmap-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  /* 26 × 10px + 25 gaps: beyond that there is no point enlarging the cells. */
+  max-width: 335px;
+}
+.heatmap-months,
+.heatmap-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--heatmap-weeks, 26), minmax(6px, 1fr));
+  gap: 3px;
+}
+.heatmap-months {
+  margin-left: 0;
+  font-size: 0.55rem;
+  color: var(--text-secondary);
+  font-family: inherit;
+}
+.heatmap-month-label {
+  text-align: left;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.heatmap-week {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.heatmap-cell {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 2px;
+  transition: background 0.2s var(--ease);
+}
+.heatmap-cell.level-0 { background: var(--border); }
+
+body.dark-mode .heatmap-cell.level-1 { background: #0a3f39; }
+body.dark-mode .heatmap-cell.level-2 { background: #0d7368; }
+body.dark-mode .heatmap-cell.level-3 { background: #00a893; }
+body.dark-mode .heatmap-cell.level-4 { background: #00D9C0; }
+
+body:not(.dark-mode) .heatmap-cell.level-1 { background: #bfeee7; }
+body:not(.dark-mode) .heatmap-cell.level-2 { background: #7bd9cc; }
+body:not(.dark-mode) .heatmap-cell.level-3 { background: #23bda9; }
+body:not(.dark-mode) .heatmap-cell.level-4 { background: #00897a; }
+
+.heatmap-legend {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  justify-content: flex-end;
+  font-size: 0.55rem;
+  color: var(--text-secondary);
+}
+.heatmap-legend .heatmap-cell {
+  width: 10px;
+  height: 10px;
+}
+
+/* ============================================================
+   GERARCHIA PROGETTI
+   ============================================================ */
+.sidebar-project-group {
+  margin: 0 0 2px 0;
+}
+
+/* Section eyebrow: the only place in the sidebar where spaced small caps make
+   sense — it separates the projects from the macro themes. */
+.sidebar-project-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px 10px 12px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: var(--text);
+  transition: background 0.18s var(--ease), color 0.18s var(--ease);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  margin: 0 8px 0 0;
+  user-select: none;
+}
+.sidebar-project-header:hover {
+  background: var(--sidebar-bg-selected);
+  color: var(--accent-text);
+}
+
+.sidebar-project-header.unassigned {
+  font-style: italic;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 0.72rem;
+}
+.sidebar-project-header.unassigned:hover {
+  color: var(--text);
+}
+
+.project-arrow {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--text-faint);
+  transition: color 0.18s var(--ease);
+}
+.sidebar-project-header:hover .project-arrow {
+  color: var(--accent-text);
+}
+
+.project-title-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-task-count {
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--text-faint);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.project-actions {
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 0.18s var(--ease);
+  flex-shrink: 0;
+}
+.sidebar-project-header:hover .project-actions {
+  opacity: 1;
+}
+
+.project-action-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 3px 4px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  transition: color 0.18s var(--ease), background 0.18s var(--ease);
+}
+.project-action-btn:hover {
+  color: var(--accent-text);
+  background: var(--surface);
+}
+.project-action-btn-danger:hover {
+  color: var(--danger-text);
+}
+
+.sidebar-project-children {
+  padding-left: 8px;
+}
+
+.add-project-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(100% - 24px);
+  margin: 20px 12px 12px 12px;
+  padding: 10px 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--accent-text);
+  border: 1px dashed var(--border-strong);
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.18s var(--ease), border-color 0.18s var(--ease), color 0.18s var(--ease);
+}
+.add-project-btn:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  border-style: solid;
+  color: var(--on-accent);
+}
+
+@media (max-width: 900px) {
+  .sidebar-project-header {
+    padding: 12px 16px;
+    font-size: 0.68rem;
+  }
+  .add-project-btn {
+    width: calc(100% - 32px);
+    margin: 18px auto 12px auto;
+  }
+  .project-actions {
+    opacity: 1;
+  }
+}
+@media (max-width: 600px) {
+  .sidebar-project-header {
+    padding: 10px 12px;
+  }
+}
+
+.macro-move-btn {
+  opacity: 0;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 3px 4px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  transition: opacity 0.18s var(--ease), color 0.18s var(--ease), background 0.18s var(--ease);
+}
+.sidebar-macrotema:hover .macro-move-btn {
+  opacity: 0.7;
+}
+.macro-move-btn:hover {
+  opacity: 1 !important;
+  color: var(--accent-text);
+  background: var(--surface);
+}
+@media (max-width: 900px) {
+  .macro-move-btn {
+    opacity: 0.7;
+  }
+}
+
+/* ============================================================
+   DRAWING / SKETCH NOTES
+   The canvas stays white in both themes: it is paper, not a surface.
+   ============================================================ */
+.notebox-drawing {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: #fff;
+  cursor: zoom-in;
+  display: block;
+}
+
+.drawing-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 3000;
+  padding: 16px;
+}
+
+.drawing-modal {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 12px 40px var(--shadow);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.drawing-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  margin: 0;
+}
+
+.drawing-canvas-wrap {
+  display: flex;
+  justify-content: center;
+}
+
+.drawing-canvas {
+  background: #fff;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.drawing-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.drawing-sep {
+  width: 1px;
+  align-self: stretch;
+  background: var(--border);
+  margin: 0 2px;
+}
+
+.drawing-swatch {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.12s var(--ease), border-color 0.12s var(--ease);
+}
+.drawing-swatch.active {
+  border-color: var(--accent);
+  transform: scale(1.15);
+}
+
+.drawing-size {
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  cursor: pointer;
+}
+.drawing-size span {
+  display: block;
+  background: var(--text);
+  border-radius: 50%;
+}
+.drawing-size.active {
+  border-color: var(--accent);
+}
+
+.btn.drawing-eraser-on {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.drawing-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.drawing-lightbox {
+  position: fixed;
+  inset: 0;
+  background: var(--scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 3100;
+  padding: 24px;
+  cursor: zoom-out;
+}
+.drawing-lightbox img {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: var(--radius-sm);
+  background: #fff;
+}
+
+/* ============================================================
+   EFFICIENCY — due dates, Today view, waiting, checklist, timer
+   ============================================================ */
+
+/* ── Sidebar: the "Today" entry ───────────────────────────── */
+.sidebar-today {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.18s var(--ease), background 0.18s var(--ease);
+}
+.sidebar-today:hover { border-color: var(--border-strong); }
+.sidebar-today.selected {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.sidebar-today-label { flex: 1; text-align: left; }
+.sidebar-today-count {
+  min-width: 20px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.sidebar-today-count.danger {
+  background: var(--danger);
+  color: var(--on-danger);
+}
+
+/* ── Sidebar: due-date filter ─────────────────────────────── */
+/* Sits under the priority filter and combines with it using AND. The active-state
+   colours mirror the due badges: coral = overdue, sand = today. That way the filter
+   and the task speak the same visual language. */
+.due-filter { margin-top: -6px; }
+.due-filter .priority-filter-btn { font-size: 0.55rem; padding: 5px 2px; letter-spacing: 0.08em; }
+
+.due-filter-btn-overdue.active {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--on-danger);
+}
+.due-filter-btn-today.active {
+  background: var(--sand);
+  border-color: var(--sand);
+  color: var(--on-sand);
+}
+.due-filter-btn-week.active,
+.due-filter-btn-none.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+/* ── Header: quick capture ────────────────────────────────── */
+.quickadd-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--accent-text);
+  cursor: pointer;
+  transition: background 0.18s var(--ease), border-color 0.18s var(--ease),
+    color 0.18s var(--ease), transform 0.12s var(--ease);
+}
+.quickadd-btn:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.quickadd-btn:active { transform: translateY(1px); }
+.quickadd-input { font-size: 1.05rem; padding: 12px 14px; }
+.quickadd-hint {
+  margin: 14px 0 0;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  text-align: right;
+}
+
+/* ── Today view ───────────────────────────────────────────── */
+.today-view { padding: 4px 2px 40px; }
+.today-header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+.today-title {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+.today-date { font-size: 0.9rem; color: var(--text-secondary); }
+
+.today-empty {
+  padding: 40px 24px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  text-align: center;
+}
+.today-empty-title { margin: 0 0 6px; font-size: 1.1rem; font-weight: 600; color: var(--text); }
+.today-empty-sub { margin: 0; font-size: 0.9rem; color: var(--text-secondary); line-height: 1.5; }
+
+.today-section { margin-bottom: 26px; }
+.today-section-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0 10px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 12px;
+}
+.today-section-arrow { display: flex; color: var(--text-faint); }
+.today-section-icon { display: flex; color: var(--text-secondary); }
+.today-section-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.today-section-count {
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+/* .task-item spaces itself out (margin-bottom); all we need here is to stop the
+   last margin from spilling past the section. */
+.today-section-body > .task-item:last-child { margin-bottom: 0; }
+
+.today-section-danger .today-section-icon,
+.today-section-danger .today-section-title { color: var(--danger-text); }
+.today-section-danger .today-section-count { background: var(--danger); color: var(--on-danger); }
+.today-section-accent .today-section-icon,
+.today-section-accent .today-section-title { color: var(--accent-text); }
+.today-section-muted { opacity: 0.75; }
+
+.today-appointments { list-style: none; margin: 0; padding: 0; }
+.today-appointment {
+  padding: 10px 14px;
+  margin-bottom: 6px;
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.92rem;
+}
+
+/* ── Task badges ──────────────────────────────────────────── */
+.task-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.task-actions { display: flex; gap: 6px; align-items: center; }
+.task-actions .btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* Separates the timer (the only transport control) from the state/edit buttons.
+   Without it, Play/Stop sits flush against the "waiting" toggle and the two read
+   as one control group — which is exactly how the pause-vs-stop confusion started. */
+.task-actions-divider {
+  width: 1px;
+  align-self: stretch;
+  margin: 2px 2px;
+  background: var(--border-strong);
+}
+
+/* The transparent border lives in the shared rule: that way filled pills and
+   outlined ones have exactly the same height on the row. */
+.due-badge,
+.status-badge,
+.recurrence-badge,
+.timer-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+  line-height: 1.5;
+}
+.due-badge-overdue { background: var(--danger); color: var(--on-danger); }
+.due-badge-today { background: var(--sand); color: var(--on-sand); }
+.due-badge-future { background: var(--surface); border-color: var(--border); color: var(--text-secondary); }
+.status-badge-waiting {
+  background: transparent;
+  border-color: var(--sand);
+  color: var(--sand-text);
+}
+.recurrence-badge {
+  padding: 2px 6px;
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text-secondary);
+}
+.timer-badge {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.task-breadcrumb {
+  margin: 2px 0 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+/* A waiting task isn't actionable: it should carry less visual weight.
+   The left border carries the state, so it stays sand on hover too —
+   otherwise `.task-item:hover` would take it back to teal. */
+.task-waiting { opacity: 0.62; border-left-color: var(--sand); }
+.task-waiting:hover { opacity: 0.9; border-left-color: var(--sand); }
+/* The task being timed must be impossible to lose track of. */
+.task-running {
+  border-color: var(--accent) !important;
+  border-left-color: var(--accent) !important;
+  background: var(--accent-soft);
+}
+
+/* ── Task footer: checklist + comments ────────────────────── */
+.task-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.task-toggle-btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+}
+.subtask-progress {
+  flex: 1;
+  max-width: 160px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--border);
+  overflow: hidden;
+}
+.subtask-progress-bar {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  transition: width 0.2s var(--ease);
+}
+
+/* ── Checklist ────────────────────────────────────────────── */
+.subtasks-section {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.subtasks-list { list-style: none; margin: 0 0 8px; padding: 0; }
+.subtasks-empty,
+.subtasks-error { font-size: 0.85rem; color: var(--text-secondary); padding: 4px 0; }
+.subtasks-error { color: var(--danger-text); }
+
+.subtask-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+.subtask-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+  font-size: 0.9rem;
+  color: var(--text);
+}
+.subtask-label input { cursor: pointer; accent-color: var(--accent); }
+.subtask-row.done .subtask-label span {
+  text-decoration: line-through;
+  color: var(--text-faint);
+}
+.subtask-delete {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.18s var(--ease), color 0.18s var(--ease);
+}
+.subtask-row:hover .subtask-delete { opacity: 1; }
+.subtask-delete:hover { color: var(--danger-text); }
+.subtask-add-row { display: flex; gap: 6px; }
+.subtask-add-row .form-input { flex: 1; padding: 6px 10px; font-size: 0.88rem; }
+
+/* ── The "waiting" group inside a macro theme ─────────────── */
+.waiting-group {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border-strong);
+}
+.waiting-group-header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 10px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: var(--text-secondary);
+}
+.waiting-group-count {
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  font-size: 0.75rem;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Form fields: due date and recurrence ─────────────────── */
+.form-label-hint {
+  font-weight: 400;
+  color: var(--text-secondary);
+  font-size: 0.85em;
+}
+.form-hint {
+  margin: 6px 0 0;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+.due-date-row { display: flex; gap: 8px; align-items: center; }
+.due-date-row .form-input { flex: 1; }
+.due-quick-row { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.due-quick-btn {
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.18s var(--ease), border-color 0.18s var(--ease), color 0.18s var(--ease);
+}
+.due-quick-btn:hover { border-color: var(--border-strong); color: var(--text); }
+.due-quick-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+/* ── Analytics: the two All Time rates ────────────────────── */
+.analytics-rates {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.analytics-rate {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 10px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  text-align: center;
+  cursor: help;
+}
+.analytics-rate-value {
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.analytics-rate-name {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+/* The formula is the point: it is what stops the number from being mysterious. */
+.analytics-rate-formula {
+  font-size: 0.62rem;
+  font-family: 'Exo 2', monospace;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* ── Analytics: the created = open + done + deleted identity ─ */
+.analytics-balance {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border-strong);
+}
+.analytics-balance-term {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.analytics-balance-term small {
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+/* The two terms that have a colour elsewhere in the panel carry it here as
+   well: "done" teal, "created" coral. "open" stays neutral — it is not a
+   signal, it is just what is left over. */
+.analytics-balance-term.done { color: var(--accent-text); }
+.analytics-balance-term.done small { color: var(--accent-text); }
+.analytics-balance-term.total { color: var(--accent-2-text); }
+.analytics-balance-term.total small { color: var(--accent-2-text); }
+.analytics-balance-op {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-faint);
+  padding-bottom: 10px;
+}
+
+/* Deliberately quiet: it is a fact, not a metric. It must be readable without
+   inviting you to do arithmetic with it. */
+.analytics-discarded {
+  margin: 10px 0 0;
+  font-size: 0.72rem;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--text-faint);
+  cursor: help;
+}
+
+/* ── Analytics: tracked time ──────────────────────────────── */
+.analytics-time {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.analytics-time-total {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 8px 0 12px;
+}
+.analytics-time-value {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--accent-text);
+  font-variant-numeric: tabular-nums;
+}
+.analytics-time-sub { font-size: 0.8rem; color: var(--text-secondary); }
+.analytics-time-list { list-style: none; margin: 0; padding: 0; }
+.analytics-time-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  margin-bottom: 4px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  font-size: 0.82rem;
+}
+.analytics-time-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent-soft);
+  border-radius: var(--radius-sm);
+  z-index: 0;
+}
+.analytics-time-name {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.analytics-time-amount {
+  position: relative;
+  z-index: 1;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================
+   TOUCH
+   Rules tied to the pointer, not to the width: a tablet in
+   landscape is as wide as a laptop but is used with a finger.
+   ============================================================ */
+@media (pointer: coarse) {
+  /* Below 16px iOS zooms the page in when the field takes focus and never
+     zooms back out: from then on the whole thing is navigated askew. */
+  .form-input,
+  .form-textarea,
+  .search-input,
+  .sidebar .search-input,
+  .subtask-add-row .form-input,
+  .quickadd-input {
+    font-size: 16px;
+  }
+
+  /* ~20px icons: passable with a mouse, not with a thumb. */
+  .subtask-delete,
+  .project-action-btn,
+  .macro-move-btn {
+    min-width: 32px;
+    min-height: 32px;
+    justify-content: center;
+  }
+
+  .close-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  /* Top bar: the ones used often get more room than the ones used once a day.
+     Five targets all at 44px do not fit. */
+  .sidebar-toggle,
+  .quickadd-btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .theme-toggle,
+  .logout-btn,
+  .export-btn {
+    min-width: 36px;
+    min-height: 36px;
+  }
+
+  .priority-filter-btn,
+  .due-quick-btn,
+  .analytics-tab,
+  .export-format-btn {
+    min-height: 36px;
+  }
+
+  .subtask-label input {
+    width: 20px;
+    height: 20px;
+  }
+
+  /* Without hover these two never appeared: the drag handle was invisible, and
+     so was a subtask's delete button. */
+  .drag-handle {
+    opacity: 0.6;
+  }
+  .subtask-delete {
+    opacity: 1;
+  }
+}
