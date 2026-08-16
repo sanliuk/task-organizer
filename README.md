@@ -1,5 +1,7 @@
 # San Liuk's Task Organizer
 
+![](docs/screenshots/navbar.png)
+
 A web app for managing tasks organised as **Projects → Macro Themes → Tasks → Comments**, built with React, TypeScript, Vite and Supabase. It includes a cross-project **"Today" view**, due dates, recurring tasks, checklists, a work timer, quick notes, hand-drawn sketches, a mini appointment calendar and an analytics dashboard (heatmap, streak, velocity, completion rate, tracked time).
 
 It is **self-hosted and single-user**: you run it on your own Supabase project and your own
@@ -11,6 +13,45 @@ up takes one SQL script and four environment values — see
 > Supabase dashboard (SQL Editor). It is idempotent, so running it again on an existing
 > database is safe. If the app shows a data-loading error, an out-of-date schema is the first
 > thing to suspect (the app detects Postgres codes `42P01`/`42703` and says so explicitly).
+
+---
+
+## 📸 A look at it
+
+**Tasks inside a macro theme.** Each row carries its priority, and the action bar holds
+everything you do to a task: start the timer, park it as *waiting on someone else*, move it,
+edit it, complete it, delete it. The two counters are the checklist and the comments.
+
+![Tasks inside a macro theme](docs/screenshots/tasks.png)
+
+**Projects and macro themes in the sidebar**, each with its open-task count, and the priority
+and due-date filters above them. `Today` at the top cuts across every project and answers
+*what do I do right now*.
+
+![Projects and macro themes in the sidebar](docs/screenshots/macro-themes.png)
+
+<table>
+<tr>
+<td width="42%" valign="top">
+
+**Quick capture** — `Ctrl/Cmd+K` from anywhere, or just `n`. Only the title and the
+destination are required, so in a hurry you type and press Enter. *Where* is a combobox you
+type into, not a menu you scroll.
+
+<img src="docs/screenshots/quick-add.png" width="100%" alt="The quick add modal">
+
+</td>
+<td width="58%" valign="top">
+
+**Analytics** — created against completed over a rolling window, all-time progress, weekly
+velocity, current and best streak, lead time, tracked time, and a six-month completion
+heatmap. A project selector at the top narrows the whole panel at once.
+
+<img src="docs/screenshots/analytics.png" width="60%" alt="The analytics panel">
+
+</td>
+</tr>
+</table>
 
 ---
 
