@@ -9,3 +9,7 @@ dist/
 # Task exports produced from the app. They hold real personal notes and are
 # meant to be consumed and deleted, never committed.
 taskmanager-*.md
+
+# Video masters for the README clip. Only the converted .gif is committed —
+# the source is tens of times heavier and binaries stay in git history forever.
+docs/screenshots/*.mp4

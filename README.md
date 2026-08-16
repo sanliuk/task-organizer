@@ -1,16 +1,14 @@
 # San Liuk's Task Organizer
 
-![](docs/screenshots/navbar.png)
+![Task Organizer in use](docs/screenshots/demo.gif)
 
 A web app for managing tasks organised as **Projects → Macro Themes → Tasks → Comments**, built with React, TypeScript, Vite and Supabase. It includes a cross-project **"Today" view**, due dates, recurring tasks, checklists, a work timer, quick notes, hand-drawn sketches, a mini appointment calendar and an analytics dashboard (heatmap, streak, velocity, completion rate, tracked time).
 
-It is **self-hosted and single-user**: you run it on your own Supabase project and your own
-domain, there is no service in the middle, and your data never leaves your account. Setting it
-up takes one SQL script and four environment values — see
+It is **single-user, and you host it**: the app runs on your own domain and the data lives in
+a Supabase project that belongs to you — their cloud, or your own instance from Supabase's
+Docker distribution. There is no account to create with me and no server of mine anywhere in
+the path. Setting it up takes one SQL script and four environment values — see
 [Setup from scratch](#-setup-from-scratch).
-
-☕ **Found it useful?** It is free and always will be — if it saved you some time, you can
-[buy me a coffee on Ko-fi](https://ko-fi.com/sanliuk).
 
 > ⚠️ **After a `git pull`:** if the schema changed, re-run `supabase/schema.sql` in the
 > Supabase dashboard (SQL Editor). It is idempotent, so running it again on an existing
@@ -363,3 +361,11 @@ The main design-system colours are taken from [sanliuk.com](https://sanliuk.com)
 ## 📝 Notes
 - The app requires authentication via Google OAuth.
 - Data lives in Supabase; theme and layout preferences live in the browser's `localStorage`.
+
+---
+
+## ☕ Support
+
+Task Organizer is free and MIT-licensed, and it stays that way — there is no paid tier and
+nothing is held back. If it earned a place in your workflow, you can
+[buy me a coffee on Ko-fi](https://ko-fi.com/sanliuk).
