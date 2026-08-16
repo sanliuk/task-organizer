@@ -7,7 +7,7 @@ A web app for managing tasks organised as **Projects → Macro Themes → Tasks 
 It is **single-user, and you host it**: the app runs on your own domain and the data lives in
 a Supabase project that belongs to you — their cloud, or your own instance from Supabase's
 Docker distribution. There is no account to create with me and no server of mine anywhere in
-the path. Setting it up takes one SQL script and four environment values — see
+the path. Setting it up takes one SQL script and three environment values — see
 [Setup from scratch](#-setup-from-scratch).
 
 > ⚠️ **After a `git pull`:** if the schema changed, re-run `supabase/schema.sql` in the
@@ -130,9 +130,29 @@ npm run dev
 ```
 
 ### 6. Deploy
-The build is a static bundle (`npm run build` → `dist/`), so any static host works — Vercel,
-Netlify, Cloudflare Pages, or your own web server. Set the same three variables in the host's
-environment, and add the deployed URL to the Supabase redirect URLs from step 3.
+Two ways, and neither needs a server-side runtime: the build is a folder of static files and
+the backend is Supabase.
+
+**With Docker.** Copy `.env.example` to `.env`, fill in the three values, then:
+
+```bash
+docker compose up -d --build
+```
+
+The app is on `http://localhost:8080` (change the host port in `docker-compose.yml`). The
+image is a multi-stage build: Node compiles the bundle, nginx serves it, and nothing else
+ships. Put your own reverse proxy in front if you terminate TLS elsewhere.
+
+Note that the three values are **build** args, not runtime environment. Vite writes them into
+the bundle, so after editing `.env` you rebuild — `docker compose up -d --build` — rather than
+restart. That is also why there is no prebuilt image to pull: every installation compiles its
+own Supabase URL in.
+
+**On any static host.** `npm run build` produces `dist/`, which Vercel, Netlify, Cloudflare
+Pages or your own web server can serve as-is. Set the same three variables in the host's
+environment.
+
+Either way, add the deployed URL to the Supabase redirect URLs from step 3.
 
 > **Why single-user?** The tables holding the actual work — projects, macro themes, tasks,
 > comments, checklists — carry no `user_id` column, so there is nothing to separate one
@@ -167,6 +187,11 @@ TaskManager/
 ├── package.json               # scripts: dev / build / preview
 ├── .env                       # VITE_SUPABASE_URL / _ANON_KEY / VITE_OWNER_EMAIL (do NOT commit)
 ├── .env.example               # the same three variables, without values
+├── Dockerfile                 # multi-stage: node builds the bundle, nginx serves it
+├── docker-compose.yml         # reads .env, exposes the app on port 8080
+├── .dockerignore              # keeps .env and node_modules out of the build context
+├── docker/
+│   └── nginx.conf             # SPA fallback to index.html + cache headers
 ├── supabase/
 │   └── schema.sql             # ⭐ the whole database: tables, indexes, RLS. Run by hand.
 └── src/

@@ -1,0 +1,11 @@
+# Keeps the build context small and keeps secrets out of the image. .env in
+# particular: the values arrive as build args, they must not be copied in.
+node_modules
+dist
+.git
+.env
+.claude
+docs
+supabase
+taskmanager-*.md
+*.md

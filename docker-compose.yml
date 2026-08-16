@@ -1,0 +1,18 @@
+# Compose reads the .env file sitting next to this one, so the three values go
+# there (copy .env.example) and `docker compose up -d --build` picks them up.
+#
+# They are build args rather than runtime environment: a Vite bundle is static
+# by the time nginx serves it, so changing .env means rebuilding, not restarting.
+services:
+  task-organizer:
+    build:
+      context: .
+      args:
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:?set it in .env}
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:?set it in .env}
+        VITE_OWNER_EMAIL: ${VITE_OWNER_EMAIL:?set it in .env}
+    image: task-organizer
+    container_name: task-organizer
+    ports:
+      - "8080:80"
+    restart: unless-stopped

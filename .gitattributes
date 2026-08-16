@@ -1,3 +1,10 @@
 # Auto detect text files and perform LF normalization
 * text=auto
 node_modules/
+
+# These are read by Linux tooling: the Dockerfile is the build context on
+# whatever machine builds the image, and nginx.conf runs inside it. A CRLF
+# working copy on Windows leaves \r inside the shell commands of every RUN.
+Dockerfile      text eol=lf
+docker-compose.yml text eol=lf
+docker/*.conf   text eol=lf
