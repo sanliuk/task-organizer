@@ -11,6 +11,10 @@ supabase/.temp/
 # meant to be consumed and deleted, never committed.
 taskmanager-*.md
 
+# Words that must never reach the public repository (real project names, people…),
+# read by scripts/publish-public.mjs. Committing the list would publish it.
+.private-terms
+
 # Video masters for the README clip. Only the converted .gif is committed —
 # the source is tens of times heavier and binaries stay in git history forever.
 docs/screenshots/*.mp4

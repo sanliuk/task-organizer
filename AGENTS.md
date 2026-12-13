@@ -124,44 +124,58 @@ a11y: ogni campo di form ha id/name ed è legato alla propria label
 Prefixes in use: `fix:`, `feat:`, `style:`, `a11y:`, `refactor:`, `docs:`.
 
 On tasks from the exported file, commit on your own, one per task (see above). Outside that
-flow, commit only when asked. **Do not push unless asked.**
+flow, commit only when asked. **Do not push unless asked**, and after every push see
+"After every push" below.
 
 ## Publishing to the public repository
 
 There is a second, **public** repository — [`sanliuk/task-organizer`](https://github.com/sanliuk/task-organizer)
 — and it is a **snapshot of this one**, not a fork. It carries no history of its own: it holds
-whatever `git archive` last exported from here.
+the tracked tree of HEAD as it was last exported from here. GitHub visibility is per
+repository, which is why it is a second repo: making this one public would expose its whole
+history, and every push would become public on the spot.
 
 **Never edit anything in the public repository directly**, and never add a file only there.
 The two trees are identical by construction, and that is the whole reason releasing is
-mechanical instead of a merge. A change made only on the public side is silently reverted by
-the next release.
+mechanical instead of a merge. A change made only on the public side would be silently
+reverted by the next release — the script refuses to run if it finds one.
 
-**Publish only when asked.** Same rule as pushing: normal work stops at a commit in this
-repository. A release happens when the author says so ("publish", "align the public one", or
-similar) — never as a side effect of finishing a task. A commit here can still be rewritten;
-a commit over there is indexed and forkable, so the decision to release is the author's, taken
-deliberately.
-
-So: everything — code, README, screenshots — is committed **here** first. Then, when asked:
+Everything — code, README, screenshots — is committed **here** first. Releasing is done by
+`scripts/publish-public.mjs`, never by copying files by hand:
 
 ```bash
-cd E:/GH/TaskManager
-git archive HEAD | tar -x -C ../task-organizer-public
-cd ../task-organizer-public
-git add -A
-git status --short          # ⚠️ read this: only the files you meant to change
-git commit -m "..."
-git push
+npm run public:check                                   # what would change + privacy scan
+npm run public:publish -- -m "feat: ..."               # same checks, then export, commit, push
+npm run public:publish -- -m "..." --images-reviewed   # when images changed
 ```
 
-`git archive` exports the tracked tree of HEAD only — no `.git`, no ignored files. That is why
-it is used instead of copying the folder: `.env`, `taskmanager-*.md` and
-`.Codex/settings.local.json` cannot reach the public repository even by accident. The
-`.gitignore` entries for those are a safety mechanism, not tidiness — do not remove them.
+It exports the tracked tree of HEAD only — no `.git`, no untracked or ignored files — so
+`.env`, `taskmanager-*.md`, `.private-terms` and `.Codex/settings.local.json` cannot reach
+the public repository even by accident. The `.gitignore` entries for those are a safety
+mechanism, not tidiness — do not remove them. After exporting it checks that the public tree
+is byte-for-byte HEAD's tree, and rolls back if not.
 
-**Before publishing an image or a file the author dropped in, look at it.** The screenshots
-show real tasks, real project names and real notes. One of them had to be redone because it
+**The privacy scan blocks the release** if it finds: the values from `.env` (Supabase URL and
+project ref, anon key, owner email), the home folder path, any entry of `.private-terms`
+(gitignored: real project names, people — the author adds to it), or anything shaped like a
+key, a token, a real Supabase ref or a non-placeholder email address. Fix the finding **here**,
+commit, re-run. Never weaken a pattern to get a release through: ask the author.
+
+### After every push: check, then ask
+
+**Every time you push this repository**, run `npm run public:check` and, if there is anything
+to publish, **ask the author whether to publish it to the public repository too**. In
+Claude Code a PostToolUse hook runs the check after `git push`; the rule holds without it.
+
+- **The scan finds something private, or the public repo was edited directly:** tell the
+  author **at once**, before anything else, and publish nothing.
+- **Clean:** show what would change and ask. Publish **only on a yes** — a push here is not
+  consent to publish there. A commit here can still be rewritten; a commit over there is
+  indexed and forkable.
+
+**Before publishing an image or a file the author dropped in, look at it** — the script
+cannot read images, so it lists them and demands `--images-reviewed`. The screenshots show
+real tasks, real project names and real notes. One of them had to be redone because it
 contained a note about where to look for funding. Publishing is not reversible: assume
 anything pushed is indexed.
 

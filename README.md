@@ -198,6 +198,8 @@ TaskManager/
 │   └── nginx.conf             # SPA fallback to index.html + cache headers
 ├── .github/workflows/
 │   └── docker.yml             # CI: builds the image, starts it, checks it serves
+├── scripts/
+│   └── publish-public.mjs     # maintainer only: privacy scan + snapshot release to the public repo
 ├── supabase/
 │   └── schema.sql             # ⭐ the whole database: tables, indexes, RLS. Run by hand.
 └── src/

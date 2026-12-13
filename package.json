@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "public:check": "node scripts/publish-public.mjs",
+    "public:publish": "node scripts/publish-public.mjs --publish"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.50.3",
