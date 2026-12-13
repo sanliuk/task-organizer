@@ -1,0 +1,7 @@
+# `project_id` only names the local Supabase stack (`supabase start`). It is not
+# the remote project: deploys take that from `--project-ref` (see
+# task-trash-purge.sql), so a real instance ref never needs to be committed here.
+project_id = "task-organizer"
+
+[functions.purge-expired-trash]
+verify_jwt = false

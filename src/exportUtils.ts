@@ -239,6 +239,38 @@ export function toMarkdown(input: ExportInput): string {
   return lines.join('\n');
 }
 
+/** Same pattern TaskDescription renders as an image: a pasted data URL or a Storage path. */
+const IMAGE_REFERENCE = /!\[[^\]]*\]\((?:data:image\/[^)]+|storage:[^\s)]+)\)/g;
+
+/**
+ * One task as plain text, for the copy button: the title, the description under it,
+ * then the comments if there are any.
+ *
+ * Pasted images become a placeholder: a data URL is up to ~1.8 MB of base64, and a
+ * `storage:` path means nothing outside the app.
+ */
+export function taskToPlainText(
+  task: Pick<Task, 'title' | 'description'>,
+  comments: { text: string }[]
+): string {
+  const blocks: string[] = [task.title.trim()];
+
+  const description = (task.description || '')
+    .replace(/\r\n/g, '\n')
+    .replace(IMAGE_REFERENCE, '[image]')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  if (description) blocks.push(description);
+
+  const texts = comments.map(comment => comment.text.replace(/\r\n/g, '\n').trim()).filter(Boolean);
+  if (texts.length) {
+    // A multi-line comment stays multi-line, indented under its own bullet.
+    blocks.push(['Comments:', ...texts.map(text => `- ${text.replace(/\n/g, '\n  ')}`)].join('\n'));
+  }
+
+  return blocks.join('\n\n');
+}
+
 export function toJson(input: ExportInput): string {
   const { macrotemi: scoped, title } = resolveScope(input);
   const groups = groupByProject(input, scoped);

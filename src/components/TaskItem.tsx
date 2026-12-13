@@ -1,11 +1,13 @@
 import React from 'react';
 import { Task, Comment, ConfirmConfig } from '../types';
-import { formatDate, safeDate, dueLabel, isOverdue, isDueToday, formatDuration, isTouchPrimary, RECURRENCE_LABELS } from '../utils';
+import { formatDate, safeDate, dueLabel, isOverdue, isDueToday, formatDuration, isTouchPrimary, copyToClipboard, RECURRENCE_LABELS } from '../utils';
 import { fetchComments, addComment, deleteComment } from '../supabaseApi';
+import { taskToPlainText } from '../exportUtils';
 import Subtasks from './Subtasks';
+import { TaskDescription, hasDescriptionImage } from './DescriptionEditor';
 import {
   FiEdit2, FiTrash2, FiMessageSquare, FiCornerRightUp, FiCheckCircle,
-  FiCalendar, FiPlay, FiSquare, FiSlash, FiRepeat, FiList, FiClock,
+  FiCalendar, FiPlay, FiSquare, FiSlash, FiRepeat, FiList, FiClock, FiCopy, FiCheck,
 } from 'react-icons/fi';
 
 interface TaskItemProps {
@@ -13,7 +15,12 @@ interface TaskItemProps {
   numero: number;
   onEdit: (task: Task) => void;
   onDelete: (taskId: string) => void;
+  onDeleteShortcut?: (taskId: string) => void;
   onComplete: (taskId: string) => void;
+  onCompleteSelected?: (taskId: string) => void;
+  onMoveShortcut?: (task: Task) => void;
+  isSelected?: boolean;
+  onSelect?: (taskId: string, extendRange: boolean) => void;
   onMove: (task: Task) => void;
   /** The comment count lives in App: we report it back up on every change. */
   onCommentCountChange: (taskId: string, count: number) => void;
@@ -45,7 +52,7 @@ function useElapsed(startedAt?: string | null): number {
 }
 
 const TaskItem: React.FC<TaskItemProps> = ({
-  task, numero, onEdit, onDelete, onComplete, onMove,
+  task, numero, onEdit, onDelete, onDeleteShortcut, onComplete, onCompleteSelected, onMoveShortcut, isSelected, onSelect, onMove,
   onCommentCountChange, onSubtaskCountChange, onToggleWaiting, onToggleTimer,
   requestConfirm, breadcrumb,
 }) => {
@@ -55,6 +62,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
   const [newComment, setNewComment] = React.useState('');
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [copyState, setCopyState] = React.useState<'idle' | 'copied' | 'failed'>('idle');
 
   const commentCount = task.commentCount ?? 0;
   const subtaskTotal = task.subtaskTotal ?? 0;
@@ -63,6 +71,33 @@ const TaskItem: React.FC<TaskItemProps> = ({
   const isWaiting = task.status === 'waiting';
   const isRunning = !!task.timer_started_at;
   const elapsed = useElapsed(task.timer_started_at);
+  const extendSelectionOnChange = React.useRef(false);
+  const pointerStart = React.useRef<{ x: number; y: number } | null>(null);
+  const draggedOnTask = React.useRef(false);
+
+  /*
+   * On a phone the description is clamped to two lines and its images are hidden
+   * (CSS, `.task-desc-collapsed`), so a task takes a third of the height. "More"
+   * appears only when something is actually cut: text past the clamp, or an image.
+   * On a wider screen nothing is clamped and the CSS keeps the toggle hidden.
+   */
+  const descRef = React.useRef<HTMLDivElement>(null);
+  const [descExpanded, setDescExpanded] = React.useState(false);
+  const [descClipped, setDescClipped] = React.useState(false);
+  const descHasImage = hasDescriptionImage(task.description || '');
+
+  React.useLayoutEffect(() => {
+    const el = descRef.current;
+    // Expanded, the clamp is off: measuring now would hide the "Less" button.
+    if (!el || descExpanded) return;
+    const measure = () => setDescClipped(el.scrollHeight > el.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [task.description, descExpanded]);
+
+  const showDescToggle = descExpanded || descClipped || descHasImage;
 
   const loadComments = async () => {
     setLoading(true);
@@ -121,14 +156,39 @@ const TaskItem: React.FC<TaskItemProps> = ({
     });
   };
 
+  React.useEffect(() => {
+    if (copyState === 'idle') return;
+    const id = window.setTimeout(() => setCopyState('idle'), 2000);
+    return () => window.clearTimeout(id);
+  }, [copyState]);
+
+  /**
+   * Copies title, description and comments. Comments are only loaded when their
+   * section is open: if it is, copy what is on screen; otherwise fetch them — the
+   * count alone can be stale, so it does not decide whether there are any.
+   */
+  const handleCopy = async () => {
+    const onScreen = showComments && !loading && !error;
+    const text = onScreen
+      ? taskToPlainText(task, comments)
+      : fetchComments(task.id).then(data => taskToPlainText(task, data));
+    try {
+      await copyToClipboard(text);
+      setCopyState('copied');
+    } catch {
+      setCopyState('failed');
+    }
+  };
+
   const dueClass = task.due_date
     ? isOverdue(task.due_date) ? 'overdue' : isDueToday(task.due_date) ? 'today' : 'future'
     : '';
 
   /**
-   * Select a task (click or Tab) and press Del to delete it, Enter to complete
-   * it. Both open the same confirmation dialog as the buttons — where Enter
-   * confirms — so a shortcut never destroys anything on its own.
+   * Focus a task and press Del to move it to Trash, Enter to complete it, M to
+   * move it or E to edit it. In a macro theme, Shift-click selects a range and
+   * Enter opens one bulk confirmation; E always edits the focused task alone.
+   * The shortcut never completes anything without confirmation.
    *
    * Only when the task itself holds the focus: Del and Enter typed inside the
    * comment box must stay a plain character and a plain newline.
@@ -141,24 +201,81 @@ const TaskItem: React.FC<TaskItemProps> = ({
     if (e.target !== e.currentTarget || e.repeat) return;
     if (e.key === 'Delete') {
       e.preventDefault();
-      onDelete(task.id);
+      (onDeleteShortcut || onDelete)(task.id);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      onComplete(task.id);
+      (onCompleteSelected || onComplete)(task.id);
+    } else if (e.key.toLowerCase() === 'm' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      onMoveShortcut?.(task);
+    } else if (e.key.toLowerCase() === 'e' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      onEdit(task);
     }
+  };
+
+  const startTaskPointer = (e: React.PointerEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement;
+    if (target.closest('button, a, input, label, textarea, select, [role="button"]')) {
+      pointerStart.current = null;
+      return;
+    }
+    pointerStart.current = { x: e.clientX, y: e.clientY };
+    draggedOnTask.current = false;
+  };
+
+  const trackTaskPointer = (e: React.PointerEvent<HTMLDivElement>) => {
+    const start = pointerStart.current;
+    if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 5) draggedOnTask.current = true;
+  };
+
+  const selectTaskFromRow = (e: React.MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement;
+    const wasTextDrag = draggedOnTask.current;
+    draggedOnTask.current = false;
+    pointerStart.current = null;
+    if (!onSelect || wasTextDrag || target.closest('button, a, input, label, textarea, select, [role="button"]')) return;
+    if (e.shiftKey) window.getSelection()?.removeAllRanges();
+    onSelect(task.id, e.shiftKey);
   };
 
   return (
     <div
-      className={`task-item${isWaiting ? ' task-waiting' : ''}${isRunning ? ' task-running' : ''}`}
+      className={`task-item${isWaiting ? ' task-waiting' : ''}${isRunning ? ' task-running' : ''}${isSelected ? ' task-selected' : ''}${descExpanded ? '' : ' task-desc-collapsed'}`}
       tabIndex={0}
       role="group"
       aria-label={task.title}
-      aria-keyshortcuts="Delete Enter"
+      aria-keyshortcuts="Delete Enter M E"
       onKeyDown={shortcutKeys}
+      onPointerDown={startTaskPointer}
+      onPointerMove={trackTaskPointer}
+      onPointerCancel={() => { pointerStart.current = null; draggedOnTask.current = false; }}
+      onClick={selectTaskFromRow}
     >
       <div className="task-header">
         <div className="task-heading">
+          {onSelect && (
+            <label
+              className="task-selection-control"
+              title={`Select ${task.title}`}
+              onMouseDown={event => { extendSelectionOnChange.current = event.shiftKey; }}
+            >
+              <input
+                className="task-selection-checkbox"
+                type="checkbox"
+                checked={!!isSelected}
+                aria-label={`Select task ${task.title}`}
+                onClick={event => {
+                  event.stopPropagation();
+                  if (event.shiftKey) window.getSelection()?.removeAllRanges();
+                }}
+                onChange={() => {
+                  onSelect(task.id, extendSelectionOnChange.current);
+                  extendSelectionOnChange.current = false;
+                }}
+              />
+            </label>
+          )}
           <h4 className="task-title">{numero} - {task.title}</h4>
           {task.priority && (
             <span className={`priority-badge priority-badge-${task.priority}`}>
@@ -220,7 +337,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
           </button>
           <button
             className="btn btn-sm btn-secondary"
-            title="Edit Task"
+            title="Edit Task — or select it and press E"
             onClick={() => onEdit(task)}
           >
             <FiEdit2 size={15} />
@@ -234,7 +351,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
           </button>
           <button
             className="btn btn-sm btn-danger"
-            title="Delete Task — or select it and press Del"
+            title="Move task to Trash — or select it and press Del"
             onClick={() => onDelete(task.id)}
           >
             <FiTrash2 size={15} />
@@ -243,8 +360,20 @@ const TaskItem: React.FC<TaskItemProps> = ({
       </div>
 
       {breadcrumb && <p className="task-breadcrumb">{breadcrumb}</p>}
-      <p className="task-description">{task.description}</p>
-      <p className="task-date">Created at: {task.created_at ? formatDate(safeDate(task.created_at) || new Date()) : 'N/A'}</p>
+      <TaskDescription ref={descRef} text={task.description || ''} />
+      <p className="task-date">
+        Created at: {task.created_at ? formatDate(safeDate(task.created_at) || new Date()) : 'N/A'}
+        {showDescToggle && (
+          <button
+            type="button"
+            className="task-desc-toggle"
+            aria-expanded={descExpanded}
+            onClick={() => setDescExpanded(expanded => !expanded)}
+          >
+            {descExpanded ? 'Less' : 'More'}
+          </button>
+        )}
+      </p>
 
       <div className="task-footer">
         <button
@@ -274,6 +403,24 @@ const TaskItem: React.FC<TaskItemProps> = ({
             />
           </div>
         )}
+        {/*
+          In the footer, not in the action bar: the six icons up there are sized to fit
+          one row on a 360px phone, and a seventh would wrap it. Copying is about the
+          task's text anyway, which is what the footer counters are about too.
+        */}
+        <div className="task-copy">
+          <span className={`task-copy-status${copyState === 'failed' ? ' task-copy-status-failed' : ''}`} role="status">
+            {copyState === 'copied' ? 'Copied' : copyState === 'failed' ? 'Copy failed' : ''}
+          </span>
+          <button
+            className="btn btn-sm btn-secondary task-toggle-btn"
+            title="Copy title, description and comments"
+            aria-label="Copy task with description and comments"
+            onClick={handleCopy}
+          >
+            {copyState === 'copied' ? <FiCheck size={15} /> : <FiCopy size={15} />}
+          </button>
+        </div>
       </div>
 
       {showSubtasks && (

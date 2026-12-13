@@ -3,14 +3,19 @@ import React, { useState, useEffect, useRef } from 'react';
 interface SearchBarProps {
   searchTerm: string;
   onSearchChange: (term: string) => void;
+  inputRef?: React.RefObject<HTMLInputElement>;
 }
 
-const SearchBar: React.FC<SearchBarProps> = ({ searchTerm, onSearchChange }) => {
+const SearchBar: React.FC<SearchBarProps> = ({ searchTerm, onSearchChange, inputRef }) => {
   const [localValue, setLocalValue] = useState(searchTerm);
   const debounceRef = useRef<NodeJS.Timeout | null>(null);
 
   // Sync local value when searchTerm changes externally
   useEffect(() => {
+    if (debounceRef.current) {
+      clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
     setLocalValue(searchTerm);
   }, [searchTerm]);
 
@@ -41,10 +46,11 @@ const SearchBar: React.FC<SearchBarProps> = ({ searchTerm, onSearchChange }) => 
   return (
     <div className="search-bar">
       <input name="search" aria-label="Search by macro theme, task or comments"
+        ref={inputRef}
         type="text"
         className="search-input"
-        placeholder="Search by macro theme, task or comments..."
-        title="Search by macro theme, task or comments..."
+        placeholder="Search tasks... (F)"
+        title="Search by macro theme or task (F)"
         value={localValue}
         onChange={handleChange}
       />
@@ -52,4 +58,4 @@ const SearchBar: React.FC<SearchBarProps> = ({ searchTerm, onSearchChange }) => 
   );
 };
 
-export default SearchBar; 
+export default SearchBar;

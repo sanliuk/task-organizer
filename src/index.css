@@ -349,11 +349,10 @@ p, span, strong, em, a, li, div, blockquote, label {
   border-left-color: var(--accent);
 }
 
-/* A focused task (or comment) is "selected": from there Del opens the delete
-   confirmation. It has to show even when focus arrives from a click, hence
-   `:focus` and not `:focus-visible` — otherwise Del gets pressed blind. */
-.task-item:focus,
-.comment:focus {
+/* Reserve the focus ring for keyboard navigation. Mouse focus on a task must
+   not look like bulk selection: checkboxes are the only selection control. */
+.task-item:focus-visible,
+.comment:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
@@ -434,6 +433,62 @@ p, span, strong, em, a, li, div, blockquote, label {
   line-height: 1.6;
   max-width: 100%;
 }
+.task-reference-link { display: inline-block; max-width: 100%; margin: 8px 0; }
+.task-reference-image {
+  display: block;
+  max-width: min(100%, 640px);
+  max-height: 360px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  object-fit: contain;
+  background: var(--surface-2);
+  cursor: zoom-in;
+}
+.task-description-text { white-space: pre-line; }
+.task-item.task-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.task-selection-control { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; margin: -6px 0 -6px -6px; border-radius: var(--radius-sm); cursor: pointer; flex: 0 0 auto; }
+.task-selection-control:hover { background: var(--surface); }
+.task-selection-checkbox { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.task-selection-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); flex-wrap: wrap; }
+.task-selection-count { color: var(--text-secondary); font-size: 0.82rem; font-weight: 700; white-space: nowrap; }
+.task-selection-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.task-selection-actions .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.task-selection-hint { margin: 0; font-size: 0.72rem; color: var(--text-faint); }
+.trash-view { width: 100%; padding: 8px 16px 40px; }
+.trash-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 14px;
+}
+.trash-title { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 1.4rem; color: var(--text); }
+.trash-subtitle { margin: 4px 0 0; font-size: 0.85rem; color: var(--text-secondary); }
+.trash-header-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.trash-empty-btn { display: inline-flex; align-items: center; gap: 6px; }
+.trash-count { padding: 2px 9px; border-radius: var(--radius-pill); background: var(--surface-2); color: var(--text-secondary); font-size: 0.8rem; font-weight: 700; }
+.trash-list { display: flex; flex-direction: column; gap: 8px; }
+.trash-task {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.trash-task-main { flex: 1; min-width: 0; }
+.trash-task-title { margin: 0 0 5px; font-size: 1rem; color: var(--text); }
+.trash-task-meta { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 6px; font-size: 0.75rem; color: var(--text-faint); }
+.trash-task-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+.trash-restore-btn { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.trash-delete-btn { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
 
 .task-date {
   font-size: 0.85rem;
@@ -858,6 +913,24 @@ select:focus-visible,
   .macrotema-actions {
     flex-wrap: wrap;
   }
+
+  .trash-task {
+    flex-direction: column;
+  }
+  .trash-task-actions {
+    align-self: flex-end;
+  }
+  .trash-task-actions .btn,
+  .trash-empty-btn {
+    min-height: 44px;
+  }
+  .task-selection-control {
+    width: 44px;
+    height: 44px;
+  }
+  .task-selection-actions .btn {
+    min-height: 44px;
+  }
 }
 
 /* ============================================================
@@ -869,16 +942,18 @@ select:focus-visible,
   min-height: 0;
   overflow: hidden;
 }
+/* 320px: room for long project and macro theme names on a PC. Below 900px the
+   sidebar is a drawer and takes its width from the viewport instead. */
 .sidebar {
-  width: 280px;
+  width: 320px;
   background: var(--bg-elev);
   padding: 24px 0 24px 0;
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   gap: 6px;
-  min-width: 220px;
-  max-width: 320px;
+  min-width: 260px;
+  max-width: 360px;
   height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
@@ -913,6 +988,31 @@ select:focus-visible,
   box-sizing: border-box;
 }
 
+.sidebar-filter-label,
+.sidebar-tree-label,
+.sidebar-child-label,
+.task-list-kind-label {
+  color: var(--text-faint);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+.sidebar-filter-label {
+  margin: 1px 14px 4px;
+}
+.sidebar-tree-label {
+  margin: 7px 14px 4px;
+}
+.sidebar-child-label {
+  margin: 4px 12px 2px;
+  font-size: 0.56rem;
+}
+.task-list-kind-label {
+  margin: 4px 0 8px;
+}
+
 .priority-filter-btn {
   flex: 1;
   padding: 6px 0;
@@ -941,6 +1041,54 @@ select:focus-visible,
   font-size: 13px;
   padding: 8px 12px;
 }
+.created-filter .priority-filter-btn.active {
+  color: var(--accent-text);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.sidebar-reset-filters {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: calc(100% - 24px);
+  margin: -7px 12px 12px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+.sidebar-reset-filters:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+  background: var(--surface-2);
+}
+.sidebar-trash-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: calc(100% - 24px);
+  margin: 0 12px 12px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.sidebar-trash-btn:hover,
+.sidebar-trash-btn.selected {
+  color: var(--text);
+  background: var(--sidebar-bg-selected);
+  border-color: var(--border-strong);
+}
+.sidebar-trash-count { margin-left: auto; font-size: 0.75rem; font-variant-numeric: tabular-nums; }
 .sidebar-macrotema {
   padding: 12px 20px;
   cursor: pointer;
@@ -1324,11 +1472,36 @@ select:focus-visible,
   font-weight: 600;
   line-height: 1.45;
   overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  max-height: min(32vh, 260px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
+.confirm-item-list {
+  font-style: normal;
+}
+.confirm-item-list ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+.confirm-item-list li + li {
+  margin-top: 6px;
+}
+.move-selected-summary {
+  max-height: min(28vh, 220px);
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text);
+  scrollbar-gutter: stable;
+}
+.move-selected-summary ul { margin: 0; padding-left: 1.25rem; }
+.move-selected-summary li + li { margin-top: 5px; }
 .confirm-warning {
   display: flex;
   align-items: flex-start;
@@ -1642,6 +1815,94 @@ select:focus-visible,
   }
   .calendar-fab {
     right: 66px;
+  }
+}
+
+/* ============================================================
+   FOOTER
+   A hairline bar under the two columns, outside both scroll areas:
+   it never scrolls away and never covers a task.
+   ============================================================ */
+.app-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  flex-shrink: 0;
+  padding: 5px 20px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-elev);
+  color: var(--text-faint);
+  font-size: 0.7rem;
+  line-height: 1.4;
+}
+.app-credit {
+  white-space: nowrap;
+}
+/* The shortcut legend: small print, on the left; the credit keeps the right. */
+.shortcut-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 14px;
+  margin: 0 auto 0 0;
+  padding: 0;
+  list-style: none;
+}
+.shortcut-legend li {
+  white-space: nowrap;
+}
+.shortcut-legend-group {
+  margin-left: 6px;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+.shortcut-legend kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.66rem;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: center;
+}
+/* Shortcuts need a physical keyboard: no legend on touch screens or in the
+   narrow layout, where the sidebar is a drawer. */
+@media (max-width: 900px), (pointer: coarse) {
+  .shortcut-legend {
+    display: none;
+  }
+}
+.app-credit a {
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+.app-credit a:hover {
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+.auth-credit {
+  margin: 16px 0 0;
+  color: var(--text-faint);
+  font-size: 0.75rem;
+}
+/* Below 900px the floating buttons drop close to the bottom-right corner: the
+   credit moves to the left, and the buttons rise above the bar instead of
+   straddling it. */
+@media (max-width: 900px) {
+  .app-footer {
+    justify-content: flex-start;
+    padding: 3px 12px;
+  }
+  .notebox-fab {
+    bottom: 30px;
   }
 }
 
@@ -2313,8 +2574,9 @@ body:not(.dark-mode) .heatmap-cell.level-4 { background: #00897a; }
 /* Section eyebrow: the only place in the sidebar where spaced small caps make
    sense — it separates the projects from the macro themes. */
 .sidebar-project-header {
+  position: relative;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
   padding: 10px 12px 10px 12px;
   cursor: pointer;
@@ -2356,12 +2618,17 @@ body:not(.dark-mode) .heatmap-cell.level-4 { background: #00897a; }
   color: var(--accent-text);
 }
 
+/* Long names wrap instead of ending in "…": a project you can't read is a
+   project you can't tell apart from the next one. */
 .project-title-text {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.35;
+  overflow-wrap: break-word;
+}
+.project-arrow,
+.project-task-count {
+  line-height: 1.35;
 }
 
 .project-task-count {
@@ -2381,8 +2648,28 @@ body:not(.dark-mode) .heatmap-cell.level-4 { background: #00897a; }
   transition: opacity 0.18s var(--ease);
   flex-shrink: 0;
 }
-.sidebar-project-header:hover .project-actions {
+.sidebar-project-header:hover .project-actions,
+.sidebar-project-header:focus-within .project-actions {
   opacity: 1;
+}
+/* With a mouse the three buttons only show on hover, yet in the flow they kept
+   their width while invisible — that empty space is what truncated the names.
+   Here they float over the end of the row, on the row's own hover colour. */
+@media (hover: hover) and (min-width: 901px) {
+  .project-actions {
+    position: absolute;
+    top: 50%;
+    right: 6px;
+    transform: translateY(-50%);
+    padding-left: 6px;
+    background: var(--sidebar-bg-selected);
+    border-radius: 4px;
+    pointer-events: none;
+  }
+  .sidebar-project-header:hover .project-actions,
+  .sidebar-project-header:focus-within .project-actions {
+    pointer-events: auto;
+  }
 }
 
 .project-action-btn {
@@ -2896,6 +3183,20 @@ body:not(.dark-mode) .heatmap-cell.level-4 { background: #00897a; }
   background: var(--accent);
   transition: width 0.2s var(--ease);
 }
+/* Pushed to the far end of the footer, away from the two counters. */
+.task-copy {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.task-copy-status {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.task-copy-status-failed {
+  color: var(--danger-text);
+}
 
 /* ── Checklist ────────────────────────────────────────────── */
 .subtasks-section {
@@ -3222,5 +3523,178 @@ body:not(.dark-mode) .heatmap-cell.level-4 { background: #00897a; }
   }
   .subtask-delete {
     opacity: 1;
+  }
+
+  /* Shift-click and dragging text are mouse gestures: the hint is noise here. */
+  .task-selection-hint {
+    display: none;
+  }
+}
+
+/* ============================================================
+   COMPACT TASKS ON PHONES
+   A task used to be ~300px tall on a phone: two rows of 40px
+   controls, the whole description with its images, the date on
+   a line of its own. Two fitted on the screen. Here the header
+   and the footer dissolve (`display: contents`) so their pieces
+   flow as one wrapping row, the description is clamped to two
+   lines behind a "More" toggle (TaskItem.tsx), and the controls
+   shrink to 30px. On a 390px+ phone the controls fit one row;
+   narrower, the action group wraps whole, still right-aligned,
+   and copy stays with the counters: all three are about the text.
+   Placed last so it wins over the generic task rules above.
+   ============================================================ */
+.task-desc-toggle {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  .tasks-section {
+    padding: 8px 6px;
+  }
+  .macrotema-card {
+    padding: 12px 8px;
+  }
+  .macrotema-title {
+    font-size: 1rem;
+  }
+  .macrotema-actions .btn-sm {
+    min-width: 40px;
+    height: 40px;
+  }
+  .task-list {
+    margin-top: 8px;
+  }
+
+  .task-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 6px 8px 8px;
+    margin-bottom: 8px;
+  }
+  .task-header,
+  .task-footer {
+    display: contents;
+  }
+
+  .task-heading {
+    order: 0;
+    flex: 1 1 100%;
+    gap: 6px;
+  }
+  .task-selection-control {
+    width: 32px;
+    height: 32px;
+    margin: -6px -2px -6px -6px;
+  }
+  .task-title {
+    font-size: 0.95rem;
+    line-height: 1.35;
+  }
+  .task-breadcrumb {
+    order: 1;
+    flex: 1 1 100%;
+    margin: 0;
+  }
+  .task-description {
+    order: 2;
+    flex: 1 1 100%;
+    margin: 0;
+    font-size: 0.88rem;
+    line-height: 1.45;
+  }
+  .task-description:empty {
+    display: none;
+  }
+  .task-desc-collapsed .task-description {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+  .task-desc-collapsed .task-reference-link,
+  .task-desc-collapsed .task-reference-loading {
+    display: none;
+  }
+  .task-date {
+    order: 3;
+    flex: 1 1 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    font-size: 0.7rem;
+  }
+  .task-desc-toggle {
+    display: inline;
+    padding: 2px 0;
+    border: none;
+    background: none;
+    color: var(--accent-text);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  /* One row of controls: counters and copy on the left, actions on the right. */
+  .task-toggle-btn {
+    order: 4;
+  }
+  .subtask-progress {
+    display: none;
+  }
+  .task-actions {
+    order: 6;
+    margin-left: auto;
+    align-self: center;
+    flex-wrap: nowrap;
+    gap: 3px;
+  }
+  .task-copy {
+    order: 5;
+    position: relative;
+    margin-left: 0;
+  }
+  .subtasks-section {
+    order: 7;
+    flex: 1 1 100%;
+  }
+  .comments-section {
+    order: 8;
+    flex: 1 1 100%;
+  }
+
+  .task-actions .btn-sm,
+  .task-copy .btn-sm {
+    width: 30px;
+    min-width: 30px;
+    height: 30px;
+    padding: 0;
+  }
+  .task-toggle-btn {
+    height: 30px;
+    padding: 0 6px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .task-actions-divider {
+    margin: 5px 1px;
+  }
+  /* "Copied" floats above the button instead of widening the row. */
+  .task-copy-status {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 4px);
+    padding: 1px 6px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--surface);
+    white-space: nowrap;
+  }
+  .task-copy-status:empty {
+    display: none;
   }
 }

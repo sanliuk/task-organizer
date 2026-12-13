@@ -4,6 +4,48 @@ export const generateId = (): string => {
   return Math.random().toString(36).substr(2, 9);
 };
 
+/**
+ * Copies text that may still be loading.
+ *
+ * Safari lets a page write to the clipboard only during the click that asked for it,
+ * and awaiting the network ends that window. So where ClipboardItem exists, the
+ * pending text is handed over as a promise and the browser waits for it itself.
+ */
+export async function copyToClipboard(text: string | Promise<string>): Promise<void> {
+  const pending = Promise.resolve(text);
+
+  if (navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
+    try {
+      await navigator.clipboard.write([
+        new ClipboardItem({ 'text/plain': pending.then(value => new Blob([value], { type: 'text/plain' })) }),
+      ]);
+      return;
+    } catch {
+      // Older engines reject a promise inside ClipboardItem: try the plain way below.
+    }
+  }
+
+  const value = await pending;
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(value);
+    return;
+  }
+
+  // Plain http (the Docker image opened on a LAN address) has no Clipboard API at all.
+  const previousFocus = document.activeElement as HTMLElement | null;
+  const area = document.createElement('textarea');
+  area.value = value;
+  area.setAttribute('readonly', '');
+  area.style.position = 'fixed';
+  area.style.opacity = '0';
+  document.body.appendChild(area);
+  area.select();
+  const copied = document.execCommand('copy');
+  document.body.removeChild(area);
+  previousFocus?.focus();
+  if (!copied) throw new Error('Copy command was rejected');
+}
+
 // ── Due dates ───────────────────────────────────────────────────────
 // due_date is a 'YYYY-MM-DD' string with no time. We compare it as a string
 // against the *local* today: going through Date risks landing on the wrong day,

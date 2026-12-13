@@ -45,6 +45,7 @@ export interface CompletedEvent extends EventOrigin {
 }
 
 export interface CreatedEvent extends EventOrigin {
+  taskId: string | null;
   date: string;         // ISO - when the task was created
 }
 
@@ -95,6 +96,7 @@ export async function fetchCompletedEvents(userId: string): Promise<CompletedEve
 /** Must never break task creation: worst case we lose one point on a chart. */
 export async function logCreatedEvent(
   userId: string,
+  taskId: string,
   createdAt: string,
   origin: EventOrigin,
 ): Promise<void> {
@@ -102,6 +104,7 @@ export async function logCreatedEvent(
     .from('created_tasks')
     .insert([{
       user_id: userId,
+      task_id: taskId,
       created_at: createdAt,
       ...originColumns(origin),
     }]);
@@ -119,6 +122,7 @@ export async function fetchCreatedEvents(userId: string): Promise<CreatedEvent[]
   if (error) throw error;
   return (data || []).map((row: any) => ({
     date: row.created_at as string,
+    taskId: row.task_id ?? null,
     ...originOfRow(row),
   }));
 }
@@ -138,6 +142,7 @@ export async function logTimeEntry(
     .insert([{
       user_id: userId,
       task_id: taskId,
+      task_ref_id: taskId,
       task_title: taskTitle,
       started_at: startedAt,
       ended_at: new Date().toISOString(),
@@ -156,7 +161,7 @@ export async function fetchTimeEntries(userId: string): Promise<TimeEntry[]> {
   if (error) throw error;
   return (data || []).map((row: any) => ({
     id: row.id,
-    taskId: row.task_id,
+    taskId: row.task_ref_id ?? row.task_id,
     taskTitle: row.task_title || '(deleted task)',
     seconds: row.seconds || 0,
     startedAt: row.started_at,

@@ -2,6 +2,7 @@ node_modules/
 dist/
 .env
 .DS_Store
+supabase/.temp/
 
 # Local Claude Code state: machine-specific paths, not shared.
 .claude/settings.local.json

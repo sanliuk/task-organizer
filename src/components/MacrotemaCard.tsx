@@ -4,7 +4,8 @@ import TaskItem from './TaskItem';
 import TaskMetaFields from './TaskMetaFields';
 import { TaskFields } from '../supabaseApi';
 import { isTouchPrimary } from '../utils';
-import { FiPlus, FiEdit2, FiTrash2, FiSlash } from 'react-icons/fi';
+import { FiPlus, FiEdit2, FiTrash2, FiSlash, FiCheckCircle, FiX, FiCornerRightUp } from 'react-icons/fi';
+import DescriptionEditor from './DescriptionEditor';
 
 interface MacrotemaCardProps {
   macrotema: Macrotema;
@@ -17,6 +18,9 @@ interface MacrotemaCardProps {
   onEditTask: (task: Task) => void;
   onDeleteTask: (taskId: string) => void;
   onCompleteTask: (taskId: string) => void;
+  onCompleteSelectedTasks: (taskIds: string[]) => void;
+  onDeleteSelectedTasks: (taskIds: string[]) => void;
+  onMoveSelectedTasks: (taskIds: string[], macrotemaId: string) => void;
   onMove: (task: Task) => void;
   onCommentCountChange: (taskId: string, count: number) => void;
   onSubtaskCountChange: (taskId: string, total: number, done: number) => void;
@@ -36,6 +40,9 @@ const MacrotemaCard: React.FC<MacrotemaCardProps> = ({
   onEditTask,
   onDeleteTask,
   onCompleteTask,
+  onCompleteSelectedTasks,
+  onDeleteSelectedTasks,
+  onMoveSelectedTasks,
   onMove,
   onCommentCountChange,
   onSubtaskCountChange,
@@ -52,6 +59,8 @@ const MacrotemaCard: React.FC<MacrotemaCardProps> = ({
   const [newTaskPriority, setNewTaskPriority] = React.useState<Priority>('medium');
   const [newTaskDue, setNewTaskDue] = React.useState('');
   const [newTaskRecurrence, setNewTaskRecurrence] = React.useState<Recurrence | ''>('');
+  const [selectedTaskIds, setSelectedTaskIds] = React.useState<string[]>([]);
+  const selectionAnchorId = React.useRef<string | null>(null);
 
   const handleAddTask = () => {
     if (!newTaskTitle.trim()) return;
@@ -83,6 +92,53 @@ const MacrotemaCard: React.FC<MacrotemaCardProps> = ({
   // bottom, so they don't distort how much work you think you actually have.
   const actionable = macrotema.tasks.filter(t => t.status !== 'waiting');
   const waiting = macrotema.tasks.filter(t => t.status === 'waiting');
+  const orderedTasks = [...actionable, ...waiting];
+
+  const selectTask = (taskId: string, extendRange: boolean) => {
+    const anchorId = selectionAnchorId.current;
+    if (extendRange && anchorId) {
+      const from = orderedTasks.findIndex(task => task.id === anchorId);
+      const to = orderedTasks.findIndex(task => task.id === taskId);
+      if (from >= 0 && to >= 0) {
+        const rangeIds = orderedTasks.slice(Math.min(from, to), Math.max(from, to) + 1).map(task => task.id);
+        setSelectedTaskIds(previous => [...new Set([...previous, ...rangeIds])]);
+        return;
+      }
+    }
+    selectionAnchorId.current = taskId;
+    setSelectedTaskIds(previous => previous.includes(taskId)
+      ? previous.filter(id => id !== taskId)
+      : [...previous, taskId]);
+  };
+
+  const allVisibleSelected = orderedTasks.length > 0 && orderedTasks.every(task => selectedTaskIds.includes(task.id));
+  const selectAllVisibleTasks = () => {
+    setSelectedTaskIds(allVisibleSelected ? [] : orderedTasks.map(task => task.id));
+    selectionAnchorId.current = allVisibleSelected ? null : orderedTasks[0]?.id || null;
+  };
+
+  React.useEffect(() => {
+    const availableIds = new Set(macrotema.tasks.map(task => task.id));
+    setSelectedTaskIds(previous => {
+      const next = previous.filter(id => availableIds.has(id));
+      return next.length === previous.length ? previous : next;
+    });
+    if (selectionAnchorId.current && !availableIds.has(selectionAnchorId.current)) selectionAnchorId.current = null;
+  }, [macrotema.tasks]);
+
+  React.useEffect(() => {
+    if (!selectedTaskIds.length) return;
+    const clearSelectionOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.repeat || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName || '')) return;
+      event.preventDefault();
+      setSelectedTaskIds([]);
+      selectionAnchorId.current = null;
+    };
+    document.addEventListener('keydown', clearSelectionOnEscape);
+    return () => document.removeEventListener('keydown', clearSelectionOnEscape);
+  }, [selectedTaskIds.length]);
 
   const renderTask = (task: Task, idx: number) => (
     <TaskItem
@@ -91,7 +147,21 @@ const MacrotemaCard: React.FC<MacrotemaCardProps> = ({
       numero={idx + 1}
       onEdit={onEditTask}
       onDelete={onDeleteTask}
+      onDeleteShortcut={taskId => {
+        if (selectedTaskIds.length > 0) onDeleteSelectedTasks(selectedTaskIds);
+        else onDeleteTask(taskId);
+      }}
       onComplete={onCompleteTask}
+      onCompleteSelected={taskId => {
+        if (selectedTaskIds.length > 0) onCompleteSelectedTasks(selectedTaskIds);
+        else onCompleteTask(taskId);
+      }}
+      onMoveShortcut={task => {
+        if (selectedTaskIds.length > 0) onMoveSelectedTasks(selectedTaskIds, macrotema.id);
+        else onMove(task);
+      }}
+      isSelected={selectedTaskIds.includes(task.id)}
+      onSelect={selectTask}
       onMove={onMove}
       onCommentCountChange={onCommentCountChange}
       onSubtaskCountChange={onSubtaskCountChange}
@@ -103,7 +173,31 @@ const MacrotemaCard: React.FC<MacrotemaCardProps> = ({
 
   return (
     <div className="macrotema-card">
-      <div className="macrotema-header" style={{ cursor: 'pointer', display: 'flex', alignItems: 'center' }} onClick={onToggleOpen}>
+      <div
+        className="macrotema-header"
+        style={{ cursor: 'pointer', display: 'flex', alignItems: 'center' }}
+        role="group"
+        tabIndex={0}
+        aria-label={`${numero} - ${macrotema.title}`}
+        aria-keyshortcuts="Delete E"
+        onClick={event => {
+          event.currentTarget.focus();
+          onToggleOpen();
+        }}
+        onKeyDown={event => {
+          if (event.target !== event.currentTarget) return;
+          if (event.key === 'Delete' || event.key === 'Backspace') {
+            event.preventDefault();
+            onDeleteMacrotema(macrotema.id);
+          } else if (event.key.toLowerCase() === 'e' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
+            event.preventDefault();
+            onEditMacrotema(macrotema);
+          } else if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            onToggleOpen();
+          }
+        }}
+      >
         <span style={{ fontSize: 22, marginRight: 8 }}>
           {open ? "▼" : "►"}
         </span>
@@ -119,7 +213,7 @@ const MacrotemaCard: React.FC<MacrotemaCardProps> = ({
           </button>
           <button
             className="btn btn-sm btn-secondary"
-            title="Edit Macro Theme"
+            title="Edit Macro Theme (E)"
             style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
             onClick={() => onEditMacrotema(macrotema)}
           >
@@ -127,7 +221,7 @@ const MacrotemaCard: React.FC<MacrotemaCardProps> = ({
           </button>
           <button
             className="btn btn-sm btn-danger"
-            title="Delete Macro Theme"
+            title="Delete Macro Theme (Delete)"
             style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
             onClick={() => onDeleteMacrotema(macrotema.id)}
           >
@@ -152,10 +246,9 @@ const MacrotemaCard: React.FC<MacrotemaCardProps> = ({
               </div>
               <div className="form-group">
                 <label className="form-label" htmlFor={`${uid}-description`}>Description <span className="form-label-hint">(optional)</span></label>
-                <textarea id={`${uid}-description`} name="description"
-                  className="form-input form-textarea"
+                <DescriptionEditor id={`${uid}-description`}
                   value={newTaskDescription}
-                  onChange={(e) => setNewTaskDescription(e.target.value)}
+                  onChange={setNewTaskDescription}
                   placeholder="Enter task description..."
                   onKeyDown={submitOnEnter}
                 />
@@ -188,6 +281,34 @@ const MacrotemaCard: React.FC<MacrotemaCardProps> = ({
                 </button>
               </div>
             </div>
+          )}
+          <div className="task-list-kind-label">Tasks</div>
+          {selectedTaskIds.length > 0 ? (
+            <div className="task-selection-toolbar" aria-live="polite">
+              <span className="task-selection-count">{selectedTaskIds.length} selected · M to move · Esc to deselect</span>
+              <div className="task-selection-actions">
+                <button className="btn btn-sm btn-secondary" onClick={selectAllVisibleTasks}>
+                  {allVisibleSelected ? 'Deselect all' : `Select all ${orderedTasks.length} visible`}
+                </button>
+                <button className="btn btn-sm btn-done" onClick={() => onCompleteSelectedTasks(selectedTaskIds)}>
+                  <FiCheckCircle size={14} /> Done
+                </button>
+                <button className="btn btn-sm btn-primary" onClick={() => onMoveSelectedTasks(selectedTaskIds, macrotema.id)} title="Move selected tasks (M)">
+                  <FiCornerRightUp size={14} /> {allVisibleSelected ? 'Move all' : 'Move selected'}
+                </button>
+                <button className="btn btn-sm btn-secondary" onClick={() => onDeleteSelectedTasks(selectedTaskIds)}>
+                  <FiTrash2 size={14} /> Move to Trash
+                </button>
+                <button className="btn btn-sm btn-secondary task-selection-clear" onClick={() => {
+                  setSelectedTaskIds([]);
+                  selectionAnchorId.current = null;
+                }} aria-label="Clear selection" title="Clear selection">
+                  <FiX size={14} />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <p className="task-selection-hint">Click a task or checkbox to toggle selection · Shift-click another for a range · Drag text to highlight it</p>
           )}
           <div className="task-list">
             {macrotema.tasks.length === 0 ? (

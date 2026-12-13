@@ -13,6 +13,7 @@ export interface Task {
   priority: Priority;
   createdAt: Date;
   created_at?: string;
+  deleted_at?: string | null;
   comments: Comment[];
   commentCount?: number;
   /** ISO date (YYYY-MM-DD), no time. null = no due date. */
@@ -72,6 +73,8 @@ export interface ConfirmConfig {
   title: string;
   /** The user's own content (task title, comment text...). Rendered apart, so it isn't confused with the warning. */
   itemName?: string;
+  /** Multiple user supplied names, rendered as a complete scrollable list. */
+  itemNames?: string[];
   /** The warning itself: what happens if you confirm. */
   message: string;
   tone?: 'danger' | 'warning';

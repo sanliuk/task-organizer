@@ -2,7 +2,9 @@ import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { Session } from '@supabase/supabase-js';
 import { Macrotema, Task, Priority, Recurrence, Project, Appointment, ConfirmConfig } from './types';
 import SearchBar from './components/SearchBar';
+import DescriptionEditor from './components/DescriptionEditor';
 import MacrotemaCard from './components/MacrotemaCard';
+import TrashView from './components/TrashView';
 import Modal from './components/Modal';
 import { supabase } from './supabaseClient';
 import Auth from './components/Auth';
@@ -12,10 +14,15 @@ import {
   updateMacrotema as updateMacrotemaApi,
   deleteMacrotema as deleteMacrotemaApi,
   fetchAllTasks,
+  fetchDeletedTasks,
+  fetchTaskCountsForMacrotema,
   addTask as addTaskApi,
   updateTask as updateTaskApi,
   deleteTask as deleteTaskApi,
-  moveTask as moveTaskApi,
+  softDeleteTask as softDeleteTaskApi,
+  restoreTask as restoreTaskApi,
+  permanentlyDeleteTrashedTask as permanentlyDeleteTrashedTaskApi,
+  moveTasksWithHistory as moveTasksWithHistoryApi,
   setTaskStatus as setTaskStatusApi,
   startTaskTimer as startTaskTimerApi,
   clearTaskTimer as clearTaskTimerApi,
@@ -31,6 +38,8 @@ import {
   fetchCommentCount,
   fetchNotes,
   fetchAppointments,
+  uploadDescriptionImages,
+  cleanupUnusedTaskImages,
   TaskFields,
 } from './supabaseApi';
 import { FiLogOut, FiCheck, FiX, FiSun, FiMoon, FiCornerRightUp, FiChevronDown, FiChevronRight, FiEdit2, FiTrash2, FiPlus, FiFolder, FiDownload, FiInbox } from 'react-icons/fi';
@@ -47,6 +56,7 @@ import ExportModal from './components/ExportModal';
 import TodayView, { FlatTask } from './components/TodayView';
 import TaskMetaFields from './components/TaskMetaFields';
 import QuickAdd from './components/QuickAdd';
+import AppFooter from './components/AppFooter';
 import {
   buildExportFile,
   downloadFile,
@@ -77,6 +87,7 @@ const App: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [priorityFilter, setPriorityFilter] = useState<Priority | null>(null);
   const [dueFilter, setDueFilter] = useState<DueFilter | null>(null);
+  const [createdFilter, setCreatedFilter] = useState<'week' | 'month' | 'year' | null>(null);
   const [saveStatus, setSaveStatus] = useState<string>('');
   const [session, setSession] = useState<Session | null>(null);
   const [checking, setChecking] = useState(true);
@@ -88,7 +99,7 @@ const App: React.FC = () => {
   const [selectedMacrotemaId, setSelectedMacrotemaId] = useState<string | null>(null);
   const [filteredMacrotemi, setFilteredMacrotemi] = useState<Macrotema[]>(macrotemi);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [movingTask, setMovingTask] = useState<Task | null>(null);
+  const [movingTasks, setMovingTasks] = useState<Task[]>([]);
   const [showMoveModal, setShowMoveModal] = useState(false);
   const [moveTargetMacrotema, setMoveTargetMacrotema] = useState<string>('');
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
@@ -105,7 +116,9 @@ const App: React.FC = () => {
   const [timeEntries, setTimeEntries] = useState<TimeEntry[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   /** 'today' = cross-project view; otherwise you're looking at one macro theme. */
-  const [view, setView] = useState<'today' | 'macrotema'>('today');
+  const [view, setView] = useState<'today' | 'macrotema' | 'trash'>('today');
+  const [deletedTasks, setDeletedTasks] = useState<Task[]>([]);
+  const [trashLoaded, setTrashLoaded] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   /** Last macro theme you dropped a task into: quick capture proposes it as the destination. */
   const [lastMacrotemaId, setLastMacrotemaId] = useState<string | null>(null);
@@ -121,7 +134,10 @@ const App: React.FC = () => {
   const sidebarRef = useRef<HTMLDivElement | null>(null);
   const dataLoadedRef = useRef(false);
   const itemElsRef = useRef<Record<string, HTMLDivElement | null>>({});
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const dropIndexRef = useRef<number | null>(null);
+  const deleteMacrotemaShortcutRef = useRef<(macrotemaId: string) => void>(() => {});
+  const editMacrotemaShortcutRef = useRef<(macrotemaId: string) => void>(() => {});
 
   const macrotemaForm = useModalForm({ title: '' });
   const editMacrotemaForm = useModalForm({ id: '', title: '' });
@@ -175,6 +191,20 @@ const App: React.FC = () => {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [confirmDialog]);
 
+  // Press F anywhere outside editable fields to jump straight to task search.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (e.key.toLowerCase() !== 'f' || e.ctrlKey || e.metaKey || e.altKey || e.repeat ||
+          target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName || '') || confirmDialog) return;
+      e.preventDefault();
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [confirmDialog]);
+
 
   // Quick capture: Ctrl/Cmd+K anywhere, or "n" when you aren't already typing.
   // The friction of jotting a thought down is what makes you lose thoughts.
@@ -210,22 +240,32 @@ const App: React.FC = () => {
   // date combine with AND: "medium" + "7d" only shows tasks that satisfy both.
   const taskMatchesFilters = (t: Task): boolean =>
     (!priorityFilter || t.priority === priorityFilter) &&
-    matchesDueFilter(t.due_date, dueFilter);
+    matchesDueFilter(t.due_date, dueFilter) &&
+    (!createdFilter || (() => {
+      const created = safeDate(t.created_at || t.createdAt);
+      if (!created) return false;
+      const cutoff = new Date();
+      if (createdFilter === 'week') cutoff.setDate(cutoff.getDate() - 7);
+      else if (createdFilter === 'month') cutoff.setMonth(cutoff.getMonth() - 1);
+      else cutoff.setFullYear(cutoff.getFullYear() - 1);
+      return createdFilter === 'year' ? created < cutoff : created >= cutoff;
+    })());
+
+  const taskMatchesSearch = (t: Task): boolean => !searchTerm ||
+    (t.title || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (t.description || '').toLowerCase().includes(searchTerm.toLowerCase());
 
   // Recompute the filtered macro themes when search, filters or data change
   useEffect(() => {
     const filtered = macrotemi.filter(m => {
       const tasks = tasksByMacrotema[m.id] || [];
       // A macro theme stays in the list if it holds at least one task that passes the filters.
-      const hasMatch = (!priorityFilter && !dueFilter) || tasks.some(taskMatchesFilters);
+      const hasMatch = (!priorityFilter && !dueFilter && !createdFilter) || tasks.some(taskMatchesFilters);
       if (!hasMatch) return false;
       if (!searchTerm) return true;
       return (
         (m.title || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        tasks.some(t =>
-          (t.title || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-          (t.description || '').toLowerCase().includes(searchTerm.toLowerCase())
-        )
+        tasks.some(t => taskMatchesFilters(t) && taskMatchesSearch(t))
       );
     });
     setFilteredMacrotemi(filtered);
@@ -240,7 +280,7 @@ const App: React.FC = () => {
     // If the list is empty, do NOT change selectedMacrotemaId (keep the previous one).
     // This is what prevents an infinite loop.
     // eslint-disable-next-line
-  }, [searchTerm, priorityFilter, dueFilter, macrotemi, tasksByMacrotema]);
+  }, [searchTerm, priorityFilter, dueFilter, createdFilter, macrotemi, tasksByMacrotema]);
 
   // When the macro theme list changes (e.g. after a delete), if the selected one is gone, select the first
   useEffect(() => {
@@ -375,8 +415,8 @@ const App: React.FC = () => {
     if (code === '42P01' || code === '42703') {
       alert(
         'The database is out of date, so part of the data could not be loaded.\n\n' +
-        'Nothing has been deleted. Run supabase/schema.sql in the Supabase ' +
-        'dashboard (SQL Editor), then reload the page.'
+        'Nothing has been deleted. Run the Task Organizer migration SQL scripts ' +
+        '(including supabase/task-trash.sql) in Supabase SQL Editor, then reload.'
       );
     } else {
       alert('Failed to load data from Supabase');
@@ -537,7 +577,29 @@ const App: React.FC = () => {
     t.status !== 'waiting' && isOverdue(t.due_date)
   ).length, [flatTasks]);
 
-  const isSearchActive = !!searchTerm || !!priorityFilter || !!dueFilter;
+  const isSearchActive = !!searchTerm || !!priorityFilter || !!dueFilter || !!createdFilter;
+
+  // Sidebar macro themes are selectable rows rather than buttons. Keep the row
+  // focused after a click so Delete/Backspace and E can act on the selected theme.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const isDelete = event.key === 'Delete' || event.key === 'Backspace';
+      const isEdit = event.key.toLowerCase() === 'e';
+      if ((!isDelete && !isEdit) || event.repeat ||
+          event.ctrlKey || event.metaKey || event.altKey || view !== 'macrotema' ||
+          !selectedMacrotemaId || confirmDialog) return;
+
+      const active = document.activeElement as HTMLElement | null;
+      const target = event.target as HTMLElement | null;
+      if (!active?.closest('.sidebar-macrotema') ||
+          target?.closest('.task-item, .macrotema-header, button, a, input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
+
+      event.preventDefault();
+      (isDelete ? deleteMacrotemaShortcutRef : editMacrotemaShortcutRef).current(selectedMacrotemaId);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [view, selectedMacrotemaId, confirmDialog]);
 
   if (checking) return null;
   if (!session) return <Auth />;
@@ -698,22 +760,41 @@ const App: React.FC = () => {
   };
 
   const handleDeleteMacrotema = (macrotemaId: string) => {
-    // Check whether any tasks are still attached
-    if ((tasksByMacrotema[macrotemaId] || []).length > 0) {
-      setSaveStatus("Oops! You can't delete a macro theme that still has tasks inside. Please delete all its tasks first! 🚫🗑️");
-      setTimeout(() => setSaveStatus(''), 3500);
-      return;
-    }
-    const macro = macrotemi.find(m => m.id === macrotemaId);
-    requestConfirm({
-      title: 'Delete macro theme?',
-      itemName: macro?.title ?? 'This macro theme',
-      message: 'Will be permanently deleted. This action cannot be undone.',
-      tone: 'danger',
-      confirmLabel: 'Delete',
-      confirmClass: 'btn-danger',
-      onConfirm: () => performDeleteMacrotema(macrotemaId),
+    // Include trashed tasks too: deleting their macro theme would cascade away the recoverable rows.
+    const checkAndDelete = async () => {
+      const taskCounts = await fetchTaskCountsForMacrotema(macrotemaId);
+      if (taskCounts.active + taskCounts.trashed > 0) {
+        const reasons = [];
+        if (taskCounts.active > 0) {
+          reasons.push(`${taskCounts.active} active task${taskCounts.active === 1 ? '' : 's'}: move ${taskCounts.active === 1 ? 'it' : 'them'} to another macro theme first`);
+        }
+        if (taskCounts.trashed > 0) {
+          reasons.push(`${taskCounts.trashed} task${taskCounts.trashed === 1 ? '' : 's'} in Trash: permanently delete ${taskCounts.trashed === 1 ? 'it' : 'them'} from Trash first, or restore and move ${taskCounts.trashed === 1 ? 'it' : 'them'} elsewhere`);
+        }
+        setSaveStatus(`Can't delete this macro theme — ${reasons.join('; ')}.`);
+        setTimeout(() => setSaveStatus(''), 3500);
+        return;
+      }
+      const macro = macrotemi.find(m => m.id === macrotemaId);
+      requestConfirm({
+        title: 'Delete macro theme?',
+        itemName: macro?.title ?? 'This macro theme',
+        message: 'Will be permanently deleted. This action cannot be undone.',
+        tone: 'danger',
+        confirmLabel: 'Delete',
+        confirmClass: 'btn-danger',
+        onConfirm: () => performDeleteMacrotema(macrotemaId),
+      });
+    };
+    checkAndDelete().catch(() => {
+      setSaveStatus('Could not verify tasks in this macro theme');
+      setTimeout(() => setSaveStatus(''), 3000);
     });
+  };
+  deleteMacrotemaShortcutRef.current = handleDeleteMacrotema;
+  editMacrotemaShortcutRef.current = (macrotemaId: string) => {
+    const macro = macrotemi.find(m => m.id === macrotemaId);
+    if (macro) editMacrotemaForm.openModal({ id: macro.id, title: macro.title });
   };
 
   // Patch a single task in memory without touching the other macro themes.
@@ -755,8 +836,11 @@ const App: React.FC = () => {
   // CRUD Task
   const handleAddTask = async (macrotemaId: string, fields: TaskFields) => {
     setSaveStatus('Saving...');
+    let uploadedPaths: string[] = [];
     try {
-      const newTask = await addTaskApi(macrotemaId, fields);
+      const prepared = await uploadDescriptionImages(fields.description || '');
+      uploadedPaths = prepared.uploadedPaths;
+      const newTask = await addTaskApi(macrotemaId, { ...fields, description: prepared.description });
       setTasksByMacrotema(prev => ({
         ...prev,
         [macrotemaId]: [
@@ -772,14 +856,15 @@ const App: React.FC = () => {
         const createdAt = (newTask as Task).created_at || new Date().toISOString();
         const origin = originOf(macrotemaId);
         try {
-          await logCreatedEvent(userId, createdAt, origin);
-          setCreatedEvents(prev => [...prev, { date: createdAt, ...origin }]);
+          await logCreatedEvent(userId, (newTask as Task).id, createdAt, origin);
+          setCreatedEvents(prev => [...prev, { date: createdAt, taskId: (newTask as Task).id, ...origin }]);
         } catch {
           /* the task is saved: don't block the user over one row of statistics */
         }
       }
       setSaveStatus('Task added!');
     } catch (err) {
+      if (uploadedPaths.length) await supabase.storage.from('task-images').remove(uploadedPaths);
       setSaveStatus('Error while saving');
     }
     setTimeout(() => setSaveStatus(''), 2000);
@@ -846,7 +931,8 @@ const App: React.FC = () => {
         // "the 31st" from sliding to the 28th forever after the first February.
         const anchorDay = task.recurrence_anchor_day ?? anchorDayOf(task.due_date);
         const nextDue = advanceDueDate(task.recurrence, task.due_date, anchorDay);
-        nextTask = await addTaskApi(macrotemaId, {
+        // A const of its own: the `let` above loses its non-null narrowing inside callbacks.
+        const created = await addTaskApi(macrotemaId, {
           title: task.title,
           description: task.description,
           priority: task.priority || 'medium',
@@ -854,24 +940,26 @@ const App: React.FC = () => {
           recurrence: task.recurrence,
           recurrence_anchor_day: anchorDay,
         }) as Task;
+        nextTask = created;
 
         try {
           const subs = await fetchSubtasks(taskId);
           for (let i = 0; i < subs.length; i++) {
-            await addSubtaskApi(nextTask.id, subs[i].text, i);
+            await addSubtaskApi(created.id, subs[i].text, i);
           }
         } catch {
           /* the recurrence exists now: a checklist we failed to copy doesn't justify a rollback */
         }
 
-        const nextCreatedAt = nextTask.created_at || new Date().toISOString();
+        const nextCreatedAt = created.created_at || new Date().toISOString();
         try {
-          await logCreatedEvent(userId, nextCreatedAt, origin);
-          setCreatedEvents(prev => [...prev, { date: nextCreatedAt, ...origin }]);
+          await logCreatedEvent(userId, created.id, nextCreatedAt, origin);
+          setCreatedEvents(prev => [...prev, { date: nextCreatedAt, taskId: created.id, ...origin }]);
         } catch { /* see handleAddTask */ }
       }
 
       await deleteTaskApi(taskId);
+      if (task?.description) await cleanupUnusedTaskImages(task.description, taskId).catch(() => {});
       await logCompletedEvent(userId, taskCreatedAt, origin);
 
       const spawned = nextTask;
@@ -915,6 +1003,36 @@ const App: React.FC = () => {
       confirmLabel: 'Mark as done',
       confirmClass: 'btn-done',
       onConfirm: () => performCompleteTask(taskId, macrotemaId),
+    });
+  };
+
+  const handleCompleteSelectedTasks = async (taskIds: string[], macrotemaId: string) => {
+    const available = tasksByMacrotema[macrotemaId] || [];
+    const selected = taskIds.map(id => available.find(task => task.id === id)).filter((task): task is Task => !!task);
+    if (selected.length < 2) {
+      if (selected[0]) await handleCompleteTask(selected[0].id, macrotemaId);
+      return;
+    }
+    const commentCounts = await Promise.all(selected.map(task => verifiedCommentCount(task.id)));
+    if (commentCounts.some(count => count === null)) return;
+    const commentsTotal = (commentCounts as number[]).reduce((sum, count) => sum + count, 0);
+    const recurringTotal = selected.filter(task => task.recurrence).length;
+    const commentsMessage = commentsTotal > 0
+      ? ` ${commentsTotal} comment${commentsTotal === 1 ? ' will' : 's will'} also be permanently removed.`
+      : '';
+    const recurrenceMessage = recurringTotal > 0
+      ? ` ${recurringTotal} recurring task${recurringTotal === 1 ? ' will' : 's will'} create the next occurrence.`
+      : '';
+    requestConfirm({
+      title: `Complete ${selected.length} tasks?`,
+      itemNames: selected.map(task => task.title),
+      message: `The selected tasks will be completed and removed from the active list.${commentsMessage}${recurrenceMessage}`,
+      tone: 'warning',
+      confirmLabel: `Complete ${selected.length} tasks`,
+      confirmClass: 'btn-done',
+      onConfirm: async () => {
+        for (const task of selected) await performCompleteTask(task.id, macrotemaId);
+      },
     });
   };
 
@@ -984,14 +1102,20 @@ const App: React.FC = () => {
 
   const handleEditTask = async (task: Pick<Task, 'id'>) => {
     setSaveStatus('Saving...');
+    let uploadedPaths: string[] = [];
+    let taskUpdated = false;
     try {
+      const existing = Object.values(tasksByMacrotema).flat().find(t => t.id === task.id);
+      const prepared = await uploadDescriptionImages(editTaskForm.fields.description);
+      uploadedPaths = prepared.uploadedPaths;
       const updated = await updateTaskApi(task.id, {
         title: editTaskForm.fields.title,
-        description: editTaskForm.fields.description,
+        description: prepared.description,
         priority: editTaskForm.fields.priority as Priority,
         due_date: editTaskForm.fields.due_date || null,
         recurrence: (editTaskForm.fields.recurrence || null) as Recurrence | null,
       });
+      taskUpdated = true;
       // updateTask doesn't touch status/timer/checklist: keep those local fields.
       patchTask(task.id, {
         title: (updated as Task).title,
@@ -1000,10 +1124,12 @@ const App: React.FC = () => {
         due_date: (updated as Task).due_date,
         recurrence: (updated as Task).recurrence,
       });
+      await cleanupUnusedTaskImages(existing?.description || '', task.id).catch(() => {});
       editTaskForm.closeModal();
       setEditingTaskId(null);
       setSaveStatus('Task updated!');
     } catch (err) {
+      if (uploadedPaths.length && !taskUpdated) await supabase.storage.from('task-images').remove(uploadedPaths);
       setSaveStatus('Error while saving');
     }
     setTimeout(() => setSaveStatus(''), 2000);
@@ -1014,12 +1140,15 @@ const App: React.FC = () => {
     try {
       const task = (tasksByMacrotema[macrotemaId] || []).find(t => t.id === taskId);
       await flushRunningTimer(task);
-      await deleteTaskApi(taskId);
+      await softDeleteTaskApi(taskId);
+      if (task) {
+        setDeletedTasks(previous => [{ ...task, deleted_at: new Date().toISOString(), timer_started_at: null }, ...previous.filter(item => item.id !== taskId)]);
+      }
       setTasksByMacrotema(prev => ({
         ...prev,
         [macrotemaId]: (prev[macrotemaId] || []).filter(t => t.id !== taskId)
       }));
-      setSaveStatus('Task deleted!');
+      setSaveStatus('Task moved to Trash');
     } catch (err) {
       setSaveStatus('Error while deleting');
     }
@@ -1028,26 +1157,160 @@ const App: React.FC = () => {
 
   const handleDeleteTask = async (taskId: string, macrotemaId: string) => {
     const task = (tasksByMacrotema[macrotemaId] || []).find(t => t.id === taskId);
-    const comments = await verifiedCommentCount(taskId);
-    if (comments === null) return;
     requestConfirm({
-      title: 'Delete task?',
+      title: 'Move task to Trash?',
       itemName: task?.title ?? 'This task',
-      message: `Will be permanently deleted${commentsClause(comments)}. This action cannot be undone.`,
+      message: 'The task, its comments, and checklist will be kept in Trash. You can restore it later.',
       tone: 'danger',
-      confirmLabel: 'Delete',
-      confirmClass: 'btn-danger',
+      confirmLabel: 'Move to Trash',
+      confirmClass: 'btn-secondary',
       onConfirm: () => performDeleteTask(taskId, macrotemaId),
     });
   };
 
+  const handleDeleteSelectedTasks = (taskIds: string[], macrotemaId: string) => {
+    const available = tasksByMacrotema[macrotemaId] || [];
+    const selected = taskIds.map(id => available.find(task => task.id === id)).filter((task): task is Task => !!task);
+    if (selected.length < 2) {
+      if (selected[0]) handleDeleteTask(selected[0].id, macrotemaId);
+      return;
+    }
 
+    requestConfirm({
+      title: `Move ${selected.length} tasks to Trash?`,
+      itemNames: selected.map(task => task.title),
+      message: 'The selected tasks, their comments, and checklists will be kept in Trash. You can restore them within 30 days.',
+      tone: 'danger',
+      confirmLabel: `Move ${selected.length} to Trash`,
+      confirmClass: 'btn-secondary',
+      onConfirm: async () => {
+        for (const task of selected) await performDeleteTask(task.id, macrotemaId);
+      },
+    });
+  };
+
+
+
+  const handleSelectTrash = async () => {
+    setLoading(true);
+    try {
+      const rows = await fetchDeletedTasks();
+      const counts = await fetchSubtaskCounts(rows.map(task => task.id));
+      setDeletedTasks(rows.map(task => ({
+        ...task,
+        createdAt: safeDate(task.created_at) || new Date(),
+        comments: [],
+        commentCount: task.commentCount || 0,
+        subtaskTotal: counts[task.id]?.total ?? 0,
+        subtaskDone: counts[task.id]?.done ?? 0,
+      } as Task)));
+      setTrashLoaded(true);
+      setView('trash');
+      if (window.innerWidth < 900) setSidebarOpen(false);
+    } catch (err) {
+      reportLoadError(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRestoreTask = async (task: Task) => {
+    try {
+      const restored = await restoreTaskApi(task.id);
+      setTasksByMacrotema(previous => ({
+        ...previous,
+        [task.macrotema_id]: [...(previous[task.macrotema_id] || []), { ...task, ...restored, deleted_at: null }],
+      }));
+      setDeletedTasks(previous => previous.filter(item => item.id !== task.id));
+      setPriorityFilter(null);
+      setCreatedFilter(null);
+      setDueFilter(null);
+      setSearchTerm('');
+      setSelectedMacrotemaId(task.macrotema_id);
+      setView('macrotema');
+      setSaveStatus('Task restored');
+      setTimeout(() => setSaveStatus(''), 2000);
+    } catch {
+      setSaveStatus('Error while restoring task');
+    }
+  };
+
+  const permanentlyDeleteTrashTask = async (task: Task): Promise<boolean> => {
+    await permanentlyDeleteTrashedTaskApi(task.id);
+    setDeletedTasks(previous => previous.filter(item => item.id !== task.id));
+    if (!task.description) return false;
+    try {
+      await cleanupUnusedTaskImages(task.description, task.id);
+      return false;
+    } catch {
+      return true;
+    }
+  };
+
+  const handleDeleteTrashTaskPermanently = (task: Task) => {
+    requestConfirm({
+      title: 'Delete task permanently?',
+      itemName: task.title,
+      message: 'This task and its comments and checklist will be permanently deleted. Its creation event remains in analytics, so the discarded count and totals stay coherent. You cannot restore this task.',
+      tone: 'danger',
+      confirmLabel: 'Delete permanently',
+      confirmClass: 'btn-danger',
+      onConfirm: async () => {
+        try {
+          const imageCleanupFailed = await permanentlyDeleteTrashTask(task);
+          setSaveStatus(imageCleanupFailed
+            ? 'Task deleted permanently; image cleanup failed'
+            : 'Task deleted permanently');
+        } catch {
+          setSaveStatus('Error while deleting task permanently');
+        }
+        setTimeout(() => setSaveStatus(''), 3000);
+      },
+    });
+  };
+
+  const handleEmptyTrash = () => {
+    const tasksToDelete = [...deletedTasks];
+    if (!tasksToDelete.length) return;
+
+    requestConfirm({
+      title: 'Empty Trash permanently?',
+      itemNames: tasksToDelete.map(task => task.title),
+      message: 'These tasks, their comments, and checklists will be permanently deleted and cannot be restored. Creation events and discarded analytics remain saved, keeping the totals coherent. Images still used by other tasks will not be removed.',
+      tone: 'danger',
+      confirmLabel: 'Delete permanently',
+      confirmClass: 'btn-danger',
+      onConfirm: async () => {
+        let deleted = 0;
+        let failed = 0;
+        let imageCleanupFailed = 0;
+        for (const task of tasksToDelete) {
+          try {
+            if (await permanentlyDeleteTrashTask(task)) imageCleanupFailed += 1;
+            deleted += 1;
+          } catch {
+            failed += 1;
+          }
+        }
+        const result = [`${deleted} deleted permanently`];
+        if (failed) result.push(`${failed} could not be deleted`);
+        if (imageCleanupFailed) result.push(`image cleanup failed for ${imageCleanupFailed}`);
+        setSaveStatus(result.join('; '));
+        setTimeout(() => setSaveStatus(''), 3000);
+      },
+    });
+  };
 
   const handleSelectMacrotema = (id: string) => {
     setSelectedMacrotemaId(id);
     setLastMacrotemaId(id);
     setView('macrotema');
     if (window.innerWidth < 900) setSidebarOpen(false);
+  };
+
+  const handleSidebarMacrotemaClick = (event: React.MouseEvent<HTMLDivElement>, id: string) => {
+    event.currentTarget.focus();
+    handleSelectMacrotema(id);
   };
 
   const handleSelectToday = () => {
@@ -1067,45 +1330,54 @@ const App: React.FC = () => {
   };
 
   const handleMoveTask = (task: Task) => {
-    setMovingTask(task);
+    setMovingTasks([task]);
+    setMoveTargetMacrotema('');
+    setShowMoveModal(true);
+  };
+
+  const handleMoveSelectedTasks = (taskIds: string[], macrotemaId: string) => {
+    const available = tasksByMacrotema[macrotemaId] || [];
+    const selected = taskIds.map(id => available.find(task => task.id === id)).filter((task): task is Task => !!task);
+    if (!selected.length) return;
+    setMovingTasks(selected);
     setMoveTargetMacrotema('');
     setShowMoveModal(true);
   };
 
   const handleConfirmMoveTask = async () => {
-    if (!movingTask || !moveTargetMacrotema) return;
+    if (!movingTasks.length || !moveTargetMacrotema) return;
     setSaveStatus('Moving...');
     try {
-      // moveTask only touches macrotema_id: going through updateTask would wipe the due
-      // date and the recurrence, which the move modal knows nothing about.
-      const updated = await moveTaskApi(movingTask.id, moveTargetMacrotema);
+      const taskIds = new Set(movingTasks.map(task => task.id));
+      const destinationOrigin = originOf(moveTargetMacrotema);
+      await moveTasksWithHistoryApi([...taskIds], moveTargetMacrotema);
       setTasksByMacrotema((prev) => {
         const newMap = { ...prev };
-        const oldTasks: Task[] = Array.isArray(newMap[movingTask.macrotema_id]) ? newMap[movingTask.macrotema_id] : [];
-        newMap[movingTask.macrotema_id] = oldTasks.filter((t: Task) => t.id !== movingTask.id);
-        if (updated && (updated as Task).id) {
-          const destTasks: Task[] = Array.isArray(newMap[moveTargetMacrotema]) ? newMap[moveTargetMacrotema] : [];
-          newMap[moveTargetMacrotema] = [
-            ...destTasks,
-            {
-              ...(updated as Task),
-              comments: [],
-              commentCount: movingTask.commentCount ?? 0,
-              subtaskTotal: movingTask.subtaskTotal ?? 0,
-              subtaskDone: movingTask.subtaskDone ?? 0,
-            },
-          ];
+        for (const task of movingTasks) {
+          const oldTasks: Task[] = Array.isArray(newMap[task.macrotema_id]) ? newMap[task.macrotema_id] : [];
+          newMap[task.macrotema_id] = oldTasks.filter(item => item.id !== task.id);
         }
+        const destTasks: Task[] = Array.isArray(newMap[moveTargetMacrotema]) ? newMap[moveTargetMacrotema] : [];
+        newMap[moveTargetMacrotema] = [...destTasks, ...movingTasks.map(task => ({
+          ...task,
+          macrotema_id: moveTargetMacrotema,
+        }))];
         return newMap;
       });
-      setSaveStatus('Task moved!');
+      setCreatedEvents(previous => previous.map(event => event.taskId && taskIds.has(event.taskId)
+        ? { ...event, ...destinationOrigin }
+        : event));
+      setTimeEntries(previous => previous.map(event => event.taskId && taskIds.has(event.taskId)
+        ? { ...event, ...destinationOrigin }
+        : event));
+      setSaveStatus(movingTasks.length === 1 ? 'Task moved!' : `${movingTasks.length} tasks moved!`);
+      setShowMoveModal(false);
+      setMovingTasks([]);
+      setMoveTargetMacrotema('');
     } catch (err) {
-      setSaveStatus('Error while moving');
+      setSaveStatus('Error while moving tasks');
     }
     setTimeout(() => setSaveStatus(''), 2000);
-    setShowMoveModal(false);
-    setMovingTask(null);
-    setMoveTargetMacrotema('');
   };
 
   const handleExport = async (scope: ExportScope, format: ExportFormat) => {
@@ -1244,10 +1516,17 @@ const App: React.FC = () => {
               <span className={`sidebar-today-count${overdueCount > 0 ? ' danger' : ''}`}>{todayCount}</span>
             )}
           </button>
+          <button className={`sidebar-trash-btn${view === 'trash' ? ' selected' : ''}`} onClick={handleSelectTrash}>
+            <FiTrash2 size={15} />
+            <span>Trash</span>
+            {trashLoaded && <span className="sidebar-trash-count">{deletedTasks.length}</span>}
+          </button>
           <SearchBar
             searchTerm={searchTerm}
             onSearchChange={setSearchTerm}
+            inputRef={searchInputRef}
           />
+          <div className="sidebar-filter-label">Priority</div>
           <div className="priority-filter">
             <button
               className={`priority-filter-btn priority-filter-btn-all${priorityFilter === null ? ' active' : ''}`}
@@ -1267,7 +1546,15 @@ const App: React.FC = () => {
               </button>
             ))}
           </div>
+          <div className="sidebar-filter-label">Creation date</div>
+          <div className="priority-filter created-filter" aria-label="Filter by creation date">
+            <button className={`priority-filter-btn priority-filter-btn-all${createdFilter === null ? ' active' : ''}`} onClick={() => setCreatedFilter(null)} title="Any creation date">all</button>
+            {([{ id: 'week', label: '7d', title: 'Created in the last week' }, { id: 'month', label: '1m', title: 'Created in the last month' }, { id: 'year', label: '>1y', title: 'Created more than a year ago' }] as const).map(f => (
+              <button key={f.id} className={`priority-filter-btn${createdFilter === f.id ? ' active' : ''}`} onClick={() => setCreatedFilter(createdFilter === f.id ? null : f.id)} title={f.title}>{f.label}</button>
+            ))}
+          </div>
           {/* Due-date filter — combines with the priority one using AND */}
+          <div className="sidebar-filter-label">Due date</div>
           <div className="priority-filter due-filter">
             <button
               className={`priority-filter-btn priority-filter-btn-all${dueFilter === null ? ' active' : ''}`}
@@ -1287,21 +1574,34 @@ const App: React.FC = () => {
               </button>
             ))}
           </div>
+          {isSearchActive && (
+            <button
+              className="sidebar-reset-filters"
+              onClick={() => {
+                setSearchTerm('');
+                setPriorityFilter(null);
+                setCreatedFilter(null);
+                setDueFilter(null);
+              }}
+            >
+              <FiX size={13} />
+              <span>Reset filters</span>
+            </button>
+          )}
           {filteredMacrotemi.length === 0 ? (
             <div className="empty-state" style={{ padding: 16 }}>No macro theme found</div>
           ) : isSearchActive ? (
             /* Search/filter active: flat list (same as before, ignore grouping) */
             displayList.map(m => {
               const allTasks = tasksByMacrotema[m.id] || [];
-              const taskCount = (priorityFilter || dueFilter)
-                ? allTasks.filter(taskMatchesFilters).length
-                : allTasks.length;
+              const taskCount = allTasks.filter(t => taskMatchesFilters(t) && taskMatchesSearch(t)).length;
               return (
                 <div
                   key={m.id}
                   ref={(el: HTMLDivElement | null) => { itemElsRef.current[m.id] = el; }}
                   className={`sidebar-macrotema${selectedMacrotemaId === m.id ? ' selected' : ''}${draggingId === m.id ? ' dragging' : ''}`}
-                  onClick={() => handleSelectMacrotema(m.id)}
+                  tabIndex={-1}
+                  onClick={event => handleSidebarMacrotemaClick(event, m.id)}
                   style={{ userSelect: 'none' }}
                   title={taskCount > 0 ? `${m.title} (${taskCount})` : m.title}
                 >
@@ -1314,6 +1614,7 @@ const App: React.FC = () => {
           ) : (
             /* Normal mode: tree view Projects > Macro themes */
             <>
+              <div className="sidebar-tree-label">Projects</div>
               {projects.map(project => {
                 const projectMacrotemi = macrotemiByProject[project.id] || [];
                 const isExpanded = expandedProjects[project.id] !== false;
@@ -1346,6 +1647,7 @@ const App: React.FC = () => {
                     </div>
                     {isExpanded && (
                       <div className="sidebar-project-children">
+                        <div className="sidebar-child-label">Macro themes</div>
                         {projectMacrotemi.length === 0 ? (
                           <div style={{ padding: '6px 12px', fontSize: '0.8rem', color: 'var(--text-secondary)', fontStyle: 'italic' }}>No macro themes</div>
                         ) : projectMacrotemi.map(m => {
@@ -1356,7 +1658,8 @@ const App: React.FC = () => {
                               key={m.id}
                               ref={(el: HTMLDivElement | null) => { itemElsRef.current[m.id] = el; }}
                               className={`sidebar-macrotema${selectedMacrotemaId === m.id ? ' selected' : ''}${draggingId === m.id ? ' dragging' : ''}`}
-                              onClick={() => handleSelectMacrotema(m.id)}
+                              tabIndex={-1}
+                              onClick={event => handleSidebarMacrotemaClick(event, m.id)}
                               style={{ userSelect: 'none' }}
                               title={taskCount > 0 ? `${m.title} (${taskCount})` : m.title}
                             >
@@ -1398,6 +1701,7 @@ const App: React.FC = () => {
                   </div>
                   {unassignedExpanded && (
                     <div className="sidebar-project-children">
+                      <div className="sidebar-child-label">Macro themes</div>
                       {(macrotemiByProject['__unassigned'] || []).map(m => {
                         const allTasks = tasksByMacrotema[m.id] || [];
                         const taskCount = allTasks.length;
@@ -1406,7 +1710,8 @@ const App: React.FC = () => {
                             key={m.id}
                             ref={(el: HTMLDivElement | null) => { itemElsRef.current[m.id] = el; }}
                             className={`sidebar-macrotema${selectedMacrotemaId === m.id ? ' selected' : ''}${draggingId === m.id ? ' dragging' : ''}`}
-                            onClick={() => handleSelectMacrotema(m.id)}
+                            tabIndex={-1}
+                            onClick={event => handleSidebarMacrotemaClick(event, m.id)}
                             style={{ userSelect: 'none' }}
                             title={taskCount > 0 ? `${m.title} (${taskCount})` : m.title}
                           >
@@ -1449,6 +1754,14 @@ const App: React.FC = () => {
                 <div className="loading-spinner"></div>
                 <span>Loading data...</span>
               </div>
+            ) : view === 'trash' ? (
+              <TrashView
+                tasks={deletedTasks}
+                macrotemaTitles={Object.fromEntries(macrotemi.map(macro => [macro.id, macro.title]))}
+                onRestore={handleRestoreTask}
+                onDeletePermanently={handleDeleteTrashTaskPermanently}
+                onEmptyTrash={handleEmptyTrash}
+              />
             ) : view === 'today' ? (
               <TodayView
                 tasks={flatTasks}
@@ -1472,9 +1785,7 @@ const App: React.FC = () => {
                   const selectedMacrotema = macrotemi.find(m => m.id === selectedMacrotemaId);
                   const macrotemaForCard = selectedMacrotema
                     ? { ...selectedMacrotema, tasks: (tasksByMacrotema[selectedMacrotemaId] || []).filter(t =>
-                      taskMatchesFilters(t) &&
-                      ((t.title || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-                      (t.description || '').toLowerCase().includes(searchTerm.toLowerCase()))
+                      taskMatchesFilters(t) && taskMatchesSearch(t)
                     ) }
                     : null;
                   return macrotemaForCard && (
@@ -1491,6 +1802,9 @@ const App: React.FC = () => {
                       onEditTask={openEditTask}
                       onDeleteTask={(taskId: string) => handleDeleteTask(taskId, selectedMacrotemaId)}
                       onCompleteTask={(taskId: string) => handleCompleteTask(taskId, selectedMacrotemaId)}
+                      onCompleteSelectedTasks={(taskIds: string[]) => handleCompleteSelectedTasks(taskIds, selectedMacrotemaId)}
+                      onDeleteSelectedTasks={(taskIds: string[]) => handleDeleteSelectedTasks(taskIds, selectedMacrotemaId)}
+                      onMoveSelectedTasks={handleMoveSelectedTasks}
                       onMove={handleMoveTask}
                       onCommentCountChange={handleCommentCountChange}
                       onSubtaskCountChange={handleSubtaskCountChange}
@@ -1566,6 +1880,7 @@ const App: React.FC = () => {
           </>
         )}
       </div>
+      <AppFooter />
       {/* Modal for exporting tasks */}
       <ExportModal
         isOpen={exportOpen}
@@ -1700,10 +2015,9 @@ const App: React.FC = () => {
         </div>
         <div className="form-group">
           <label className="form-label" htmlFor="edit-task-description">Description <span className="form-label-hint">(optional)</span></label>
-          <textarea id="edit-task-description" name="description"
-            className="form-input form-textarea"
+          <DescriptionEditor id="edit-task-description"
             value={editTaskForm.fields.description}
-            onChange={e => editTaskForm.setFields({ ...editTaskForm.fields, description: e.target.value })}
+            onChange={description => editTaskForm.setFields({ ...editTaskForm.fields, description })}
             placeholder="Enter new description..."
             onKeyDown={e => {
               if (e.key === 'Enter' && !e.shiftKey && !window.matchMedia('(pointer: coarse)').matches) {
@@ -1768,16 +2082,22 @@ const App: React.FC = () => {
       {/* Modal for moving task */}
       <Modal
         isOpen={showMoveModal}
-        onClose={() => { setShowMoveModal(false); setMovingTask(null); }}
-        title="Move Task"
+        onClose={() => { setShowMoveModal(false); setMovingTasks([]); }}
+        title={movingTasks.length > 1 ? `Move ${movingTasks.length} tasks` : 'Move Task'}
       >
         <div className="move-modal-body">
+          <div className="move-selected-summary">
+            {movingTasks.length === 1 ? (
+              <strong>{movingTasks[0]?.title}</strong>
+            ) : (
+              <ul>{movingTasks.map(task => <li key={task.id}>{task.title}</li>)}</ul>
+            )}
+          </div>
           <label className="form-label" htmlFor="move-task-target">Pick the destination macro theme:</label>
-          {/* The macro theme it's already in is left out: moving a task onto itself
-              isn't a move, and it would just be one more line to skip past. */}
+          {/* All selected tasks share a source macro theme, which is excluded as a destination. */}
           <MacrotemaPicker
             id="move-task-target"
-            macrotemi={macrotemi.filter(m => m.id !== movingTask?.macrotema_id)}
+            macrotemi={macrotemi.filter(m => m.id !== movingTasks[0]?.macrotema_id)}
             projects={projects}
             value={moveTargetMacrotema}
             onChange={setMoveTargetMacrotema}
@@ -1786,9 +2106,9 @@ const App: React.FC = () => {
             autoFocus
           />
           <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-            <button className="btn btn-secondary" onClick={() => { setShowMoveModal(false); setMovingTask(null); }}>Cancel</button>
+            <button className="btn btn-secondary" onClick={() => { setShowMoveModal(false); setMovingTasks([]); }}>Cancel</button>
             <button className="btn btn-primary" disabled={!moveTargetMacrotema} onClick={handleConfirmMoveTask} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <FiCornerRightUp size={18} /> Move
+              <FiCornerRightUp size={18} /> {movingTasks.length > 1 ? `Move ${movingTasks.length} tasks` : 'Move'}
             </button>
           </div>
         </div>
@@ -1909,9 +2229,15 @@ const App: React.FC = () => {
         title={confirmDialog?.title || ''}
       >
         <div className={`confirm-body${confirmDialog?.tone === 'warning' ? ' warning' : ''}`}>
-          {confirmDialog?.itemName && (
+          {confirmDialog?.itemNames?.length ? (
+            <div className="confirm-item confirm-item-list">
+              <ul>
+                {confirmDialog.itemNames.map((name, index) => <li key={`${index}-${name}`}>{name}</li>)}
+              </ul>
+            </div>
+          ) : confirmDialog?.itemName ? (
             <div className="confirm-item">{confirmDialog.itemName}</div>
-          )}
+          ) : null}
           <p className="confirm-warning">{confirmDialog?.message}</p>
         </div>
         <div className="form-actions" style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>

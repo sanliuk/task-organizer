@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { supabase } from '../supabaseClient';
+import { Credit } from './AppFooter';
 
 export default function Auth() {
   const [error, setError] = useState<string | null>(null);
@@ -25,6 +26,7 @@ export default function Auth() {
   return (
     <div style={{
       display: 'flex',
+      flexDirection: 'column',
       alignItems: 'center',
       justifyContent: 'center',
       minHeight: '100vh',
@@ -67,6 +69,7 @@ export default function Auth() {
         </button>
         {error && <div style={{ color: 'var(--danger-text)', marginTop: 12, wordBreak: 'break-word' }}>{error}</div>}
       </div>
+      <p className="auth-credit"><Credit /></p>
     </div>
   );
 } 

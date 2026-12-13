@@ -8,10 +8,14 @@ interface DbTask {
   macrotema_id: string;
   title: string;
   description: string;
+  /** `not null default 'medium'` in the schema. */
+  priority: Priority;
   created_at: string;
+  deleted_at?: string | null;
   due_date?: string | null;
   status?: TaskStatus;
   recurrence?: Recurrence | null;
+  recurrence_anchor_day?: number | null;
   timer_started_at?: string | null;
   comments?: { count: number }[] | number;
 }
@@ -123,6 +127,7 @@ export async function fetchTasks(macrotemaId: string): Promise<TaskWithCount[]> 
     .from('tasks')
     .select('*, comments(count)')
     .eq('macrotema_id', macrotemaId)
+    .is('deleted_at', null)
     .order('created_at', { ascending: true });
   if (error) throw error;
   return (data as DbTask[]).map((task) => ({
@@ -138,6 +143,7 @@ export async function fetchAllTasks(macrotemaIds: string[]): Promise<Record<stri
     .from('tasks')
     .select('*, comments(count)')
     .in('macrotema_id', macrotemaIds)
+    .is('deleted_at', null)
     .order('created_at', { ascending: true });
   if (error) throw error;
 
@@ -154,6 +160,51 @@ export async function fetchAllTasks(macrotemaIds: string[]): Promise<Record<stri
     });
   });
   return tasksMap;
+}
+
+export async function fetchTaskCountsForMacrotema(macrotemaId: string): Promise<{ active: number; trashed: number }> {
+  const [activeResult, trashedResult] = await Promise.all([
+    supabase.from('tasks').select('id', { count: 'exact', head: true })
+      .eq('macrotema_id', macrotemaId).is('deleted_at', null),
+    supabase.from('tasks').select('id', { count: 'exact', head: true })
+      .eq('macrotema_id', macrotemaId).not('deleted_at', 'is', null),
+  ]);
+  if (activeResult.error) throw activeResult.error;
+  if (trashedResult.error) throw trashedResult.error;
+  return { active: activeResult.count || 0, trashed: trashedResult.count || 0 };
+}
+
+export async function fetchDeletedTasks(): Promise<TaskWithCount[]> {
+  const { data, error } = await supabase
+    .from('tasks')
+    .select('*, comments(count)')
+    .not('deleted_at', 'is', null)
+    .order('deleted_at', { ascending: false });
+  if (error) throw error;
+  return (data as DbTask[]).map(task => ({ ...task, commentCount: getCommentCount(task) }));
+}
+
+export async function softDeleteTask(id: string) {
+  const { error } = await supabase.from('tasks').update({ deleted_at: new Date().toISOString(), timer_started_at: null }).eq('id', id);
+  if (error) throw error;
+}
+
+export async function restoreTask(id: string) {
+  const { data, error } = await supabase.from('tasks').update({ deleted_at: null }).eq('id', id).select().single();
+  if (error) throw error;
+  return data;
+}
+
+/** Permanently delete a task only while it is in Trash. */
+export async function permanentlyDeleteTrashedTask(id: string) {
+  const { data, error } = await supabase
+    .from('tasks')
+    .delete()
+    .eq('id', id)
+    .not('deleted_at', 'is', null)
+    .select('id');
+  if (error) throw error;
+  if (!data?.length) throw new Error('Task is no longer in Trash');
 }
 
 export interface TaskFields {
@@ -196,6 +247,62 @@ export async function addTask(macrotemaId: string, fields: TaskFields) {
   return data;
 }
 
+const TASK_IMAGE_BUCKET = 'task-images';
+const IMAGE_REFERENCE = /!\[([^\]]*)\]\((data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+)\)/g;
+const STORED_IMAGE_REFERENCE = /!\[([^\]]*)\]\(storage:([^\s)]+)\)/g;
+
+/** Upload pasted, already-compressed images and replace their inline data with paths. */
+export async function uploadDescriptionImages(description: string): Promise<{ description: string; uploadedPaths: string[] }> {
+  const uploadedPaths: string[] = [];
+  const matches = [...description.matchAll(IMAGE_REFERENCE)];
+  let nextDescription = description;
+  const uploadedByDataUrl = new Map<string, string>();
+  try {
+    for (const match of matches) {
+      let path = uploadedByDataUrl.get(match[2]);
+      if (path) {
+        nextDescription = nextDescription.replace(match[0], `![${match[1] || 'Reference image'}](storage:${path})`);
+        continue;
+      }
+      const blob = await (await fetch(match[2])).blob();
+      path = `${crypto.randomUUID()}.jpg`;
+      const { error } = await supabase.storage.from(TASK_IMAGE_BUCKET).upload(path, blob, {
+        contentType: 'image/jpeg', cacheControl: '31536000', upsert: false,
+      });
+      if (error) throw error;
+      uploadedPaths.push(path);
+      uploadedByDataUrl.set(match[2], path);
+      nextDescription = nextDescription.replace(match[0], `![${match[1] || 'Reference image'}](storage:${path})`);
+    }
+    return { description: nextDescription, uploadedPaths };
+  } catch (error) {
+    if (uploadedPaths.length) await supabase.storage.from(TASK_IMAGE_BUCKET).remove(uploadedPaths);
+    throw error;
+  }
+}
+
+export async function getTaskImageUrl(path: string): Promise<string> {
+  const { data, error } = await supabase.storage.from(TASK_IMAGE_BUCKET).createSignedUrl(path, 3600);
+  if (error) throw error;
+  return data.signedUrl;
+}
+
+/** Remove image objects when no remaining task description references them. */
+export async function cleanupUnusedTaskImages(description: string, removedTaskId: string): Promise<void> {
+  const paths = [...description.matchAll(STORED_IMAGE_REFERENCE)].map(match => match[2]);
+  if (!paths.length) return;
+  const { data, error } = await supabase.from('tasks').select('description').neq('id', removedTaskId);
+  if (error) throw error;
+  const stillReferenced = new Set((data || []).flatMap(row =>
+    [...(row.description || '').matchAll(STORED_IMAGE_REFERENCE)].map(match => match[2])
+  ));
+  const unused = paths.filter(path => !stillReferenced.has(path));
+  if (unused.length) {
+    const { error: removeError } = await supabase.storage.from(TASK_IMAGE_BUCKET).remove(unused);
+    if (removeError) throw removeError;
+  }
+}
+
 export async function updateTask(id: string, fields: TaskFields, macrotemaId?: string) {
   const updates: Record<string, unknown> = {
     title: fields.title,
@@ -217,16 +324,13 @@ export async function updateTask(id: string, fields: TaskFields, macrotemaId?: s
   return data;
 }
 
-/** Moves a task without touching its other fields: used by the "Move" modal. */
-export async function moveTask(id: string, macrotemaId: string) {
-  const { data, error } = await supabase
-    .from('tasks')
-    .update({ macrotema_id: macrotemaId })
-    .eq('id', id)
-    .select()
-    .single();
+/** Move tasks and their analytics history together in one database transaction. */
+export async function moveTasksWithHistory(taskIds: string[], macrotemaId: string): Promise<void> {
+  const { error } = await supabase.rpc('move_tasks_with_history', {
+    p_task_ids: [...new Set(taskIds)],
+    p_target_macrotema_id: macrotemaId,
+  });
   if (error) throw error;
-  return data;
 }
 
 export async function setTaskStatus(id: string, status: TaskStatus) {
@@ -548,4 +652,4 @@ export async function deleteAppointment(id: string) {
     .delete()
     .eq('id', id);
   if (error) throw error;
-} 
+}
